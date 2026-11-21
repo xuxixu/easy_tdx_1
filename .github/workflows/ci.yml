@@ -17,7 +17,7 @@ jobs:
         # 路径分隔符 / GBK 文件名 / tzdata 时区行为在 Windows 上与 Linux 不同，
         # 故补充 Windows 矩阵覆盖这些平台特有路径。
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.15"]
+        python-version: ["3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.15"
+          python-version: "3.14"
           cache: "pip"
           cache-dependency-path: pyproject.toml
       # 同 test job：force-include 要求 web-ui/dist 存在。
@@ -92,7 +92,7 @@ jobs:
       # 需要 Python 侧 easy-tdx[web]（webServer 用系统 python 启动 serve）。
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.15"
+          python-version: "3.14"
           cache: "pip"
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[web]"
