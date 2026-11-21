@@ -113,6 +113,7 @@ class RadarRebuilder:
         self._interval = interval if interval is not None else _interval()
         self._enabled = enabled if enabled is not None else (rebuild_enabled() and not _is_mock())
         self._task: asyncio.Task[None] | None = None
+        self._manual_tasks: set[asyncio.Task[None]] = set()
         # 线程锁：build_snapshot 在 to_thread 里跑，防「定时 + 手动」并发重入。
         self._lock = threading.Lock()
         self.state = RebuildState(enabled=self._enabled, built_at=_read_built_at())
@@ -127,6 +128,12 @@ class RadarRebuilder:
             logger.info("RadarRebuilder 启动（间隔 %.0fs）", self._interval)
 
     async def stop(self) -> None:
+        manual = list(self._manual_tasks)
+        for task in manual:
+            task.cancel()
+        if manual:
+            await asyncio.gather(*manual, return_exceptions=True)
+        self._manual_tasks.clear()
         if self._task is not None:
             self._task.cancel()
             try:
@@ -149,8 +156,11 @@ class RadarRebuilder:
             return {"started": False, "reason": "定时重建未启用", "state": self.status()}
         if self._lock.locked():
             return {"started": False, "reason": "已有重建在进行中", "state": self.status()}
-        # 用 create_task 包装 to_thread，调用方立即拿到响应
-        asyncio.create_task(self._build_once())
+        # 用 create_task 包装 to_thread，调用方立即拿到响应；保留强引用避免
+        # 任务在完成前被事件循环/GC 丢弃。
+        task = asyncio.create_task(self._build_once())
+        self._manual_tasks.add(task)
+        task.add_done_callback(self._manual_tasks.discard)
         return {"started": True, "state": self.status()}
 
     async def _run(self) -> None:

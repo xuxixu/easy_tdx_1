@@ -217,3 +217,24 @@ def test_index_fallback_exception_keeps_original_tdx_error(monkeypatch):
         )
     assert resp.status_code == 500
     assert "标准协议连接失败" in resp.json()["detail"]
+
+
+def test_sanitize_ex_bars_drops_nonpositive_ohlc():
+    """外盘负价脏行（如 QQQ 2016-07-06）必须剔除，避免指标接口整段 400。"""
+    from easy_tdx.web.routers.bars import _sanitize_ex_bars
+
+    df = pd.DataFrame(
+        {
+            "datetime": pd.date_range("2016-07-06 00:30", periods=4, freq="4h"),
+            "open": [86.2, -20.79, 87.3, 88.0],
+            "high": [86.7, 87.3, 87.9, 88.4],
+            "low": [-20.79, -20.79, 86.9, 87.5],
+            "close": [-20.79, 87.3, 87.6, 88.1],
+            "vol": [1.0, 2.0, 3.0, 4.0],
+        }
+    )
+    out = _sanitize_ex_bars(df)
+    assert len(out) == 2
+    assert (out[["open", "high", "low", "close"]] > 0).all().all()
+    assert list(out["vol"]) == [3.0, 4.0]
+    assert list(out.index) == [0, 1]

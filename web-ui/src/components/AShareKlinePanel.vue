@@ -8,6 +8,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { fetchBars, fetchSymbolName, formatError } from '../api'
 import { loadIndicatorParams, saveIndicatorParams, subscribeIndicatorParams, type IndicatorParams } from '../indicatorParams'
 import { detectAShareMarket, MARKET_DEFAULT_INDEX, marketLabel, type Market } from '../market'
+import { useQuoteStore } from '../stores/quotes'
 import { createSeqGuard } from '../utils/asyncGuard'
 import type { Bar } from '../types'
 import StockDialog from './StockDialog.vue'
@@ -16,6 +17,7 @@ import LoadingState from './LoadingState.vue'
 import StockKline from './StockKline.vue'
 
 const props = defineProps<{ market: Market }>()
+const quoteStore = useQuoteStore()
 
 interface Focal {
   market: string
@@ -69,9 +71,29 @@ function setSubPane(v: string) {
 }
 const dialog = ref<Focal | null>(null)
 
-const title = computed(
-  () => `${marketLabel(props.market)}指数 · ${focal.value.name}`,
-)
+/** A 股指数代码段：沪 000xxx / 深 399xxx / 北 899xxx，其余按个股处理。 */
+function isIndexCode(market: string, code: string): boolean {
+  if (market === 'SH') return code.startsWith('000')
+  if (market === 'SZ') return code.startsWith('399')
+  if (market === 'BJ') return code.startsWith('899')
+  return false
+}
+
+// 标题跟随**当前标的**的市场（点深证成指不能还写“沪市指数”），个股不写“指数”。
+const title = computed(() => {
+  const m = focal.value.market as Market
+  const suffix = isIndexCode(focal.value.market, focal.value.code) ? '指数' : ''
+  return `${marketLabel(m)}${suffix} · ${focal.value.name}`
+})
+
+/** 当前标的最新报价：SSE 已订阅全市场指数，直接查 store 即可。 */
+const focalQuote = computed(() => quoteStore.getQuote(`${focal.value.market}${focal.value.code}`))
+const focalPct = computed(() => {
+  const q = focalQuote.value
+  if (!q?.price || !q.pre_close) return null
+  return ((q.price / q.pre_close) - 1) * 100
+})
+const firstPreClose = computed(() => focalQuote.value?.pre_close ?? null)
 
 // 序号守卫：日K 要按页翻（单页 800 根）远慢于月K，快速切换周期或连点指数卡
 // 时，慢的日K 会晚于快的月K 返回并覆盖 —— 高亮月K、图表画日K。
@@ -138,6 +160,12 @@ loadBars()
   <div class="card k-panel">
     <div class="k-head">
       <h3>{{ title }} <span class="dim mono code">{{ focal.market }}{{ focal.code }}</span></h3>
+      <span v-if="focalQuote && focalQuote.price !== null" class="focal-quote mono">
+        {{ Number(focalQuote.price).toFixed(2) }}
+        <b :class="focalPct === null ? 'flat' : focalPct >= 0 ? 'up' : 'down'">
+          {{ focalPct === null ? '-' : `${focalPct >= 0 ? '+' : ''}${focalPct.toFixed(2)}%` }}
+        </b>
+      </span>
       <span class="k-cats">
         <button
           v-for="c in K_CATS"
@@ -171,7 +199,7 @@ loadBars()
     </div>
     <LoadingState v-if="barsLoading" label="K 线加载中…" :lines="4" />
     <div v-else-if="barsError" class="err">{{ barsError }}</div>
-    <StockKline v-else :bars="bars" :params="indParams" />
+    <StockKline v-else :bars="bars" :params="indParams" :pre-close="firstPreClose" />
     <StockDialog
       v-if="dialog"
       :market="dialog.market"
@@ -199,6 +227,14 @@ loadBars()
 .k-head .code {
   font-size: 11px;
   font-weight: 400;
+}
+.focal-quote {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.focal-quote b {
+  margin-left: 4px;
 }
 .k-cats {
   display: inline-flex;

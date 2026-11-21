@@ -257,6 +257,8 @@ def save_config(cfg: LlmConfig) -> Path:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
         os.replace(tmp_name, p)
+        if os.name == "posix":
+            os.chmod(p, 0o600)
     except BaseException:
         try:
             os.unlink(tmp_name)

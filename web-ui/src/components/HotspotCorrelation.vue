@@ -4,6 +4,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import echarts, { chartHeatNeutral, DOWN_COLOR, initChart, UP_COLOR, useChartRedraw } from '../echarts-setup'
+import { escapeHtml } from '../format'
 import { fetchHotspotCorrelation, formatError } from '../api'
 import LoadingState from './LoadingState.vue'
 import type { HotspotCorrelationResp } from '../types'
@@ -81,7 +82,7 @@ function render() {
       tooltip: {
         formatter: (p: { value: [number, number, number] }) => {
           const [i, j, v] = p.value
-          return `${names[i]} × ${names[j]}<br/>相关系数 <b>${v.toFixed(2)}</b>`
+          return `${escapeHtml(names[i])} × ${escapeHtml(names[j])}<br/>相关系数 <b>${v.toFixed(2)}</b>`
         },
       },
       grid: { left: 90, top: 10, bottom: 90, right: 20 },

@@ -7,9 +7,9 @@ name = "easy-tdx"
 version = "1.32.6"
 description = "通达信 TCP 协议行情数据客户端，支持在线行情、离线数据读取与写入同步"
 readme = "README.md"
-# 以本地开发机环境为准（Python 3.15.1）。依赖下界同步为本地已装版本，
+# 以本地开发机环境为准（Python 3.14.10）。依赖下界同步为本地已装版本，
 # 避免 `uv sync` / `pip install` 把环境降级到旧版本。
-requires-python = ">=3.15"
+requires-python = ">=3.14"
 # ta-lib 是技术指标引擎的硬依赖（easy_tdx.ta）：PyPI 提供 cp39~cp315 的
 # Windows/macOS/Linux 预编译轮子，无需本地编译器。
 dependencies = ["pandas>=3.1.1,<4", "ta-lib>=0.8.3,<0.9", "tzdata>=2026.6", "click>=8.5.1,<9"]
@@ -63,7 +63,7 @@ force-include = { "web-ui/dist" = "easy_tdx/web/dist", "src/easy_tdx/_editable_g
 
 [tool.mypy]
 strict = true
-python_version = "3.15"
+python_version = "3.14"
 
 [[tool.mypy.overrides]]
 module = ["pandas", "tabulate", "matplotlib", "matplotlib.*"]

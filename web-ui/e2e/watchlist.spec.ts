@@ -10,9 +10,9 @@ test('自选页增删自选', async ({ page }) => {
   await page.goto('/watchlist')
 
   // 初始为空（临时配置目录）
-  await expect(page.locator('.empty-row')).toBeVisible()
-  // 空行 colspan 与表头列数一致（新增 3 列后 = 15）
-  await expect(page.locator('.empty-row td')).toHaveAttribute('colspan', '15')
+  await expect(page.locator('.wl-empty')).toBeVisible()
+  await expect(page.locator('.wl-empty-title')).toHaveText('自选列表还是空的')
+  await expect(page.locator('.qtable')).toHaveCount(0)
 
   // 加入 600519（市场自动识别 SH；名称走 mock /mac/symbol-info → 贵州茅台）
   await page.fill('.code-input', '600519')
@@ -24,7 +24,7 @@ test('自选页增删自选', async ({ page }) => {
   // 删除后表格回到空态
   await page.locator('.data-row .del').first().click()
   await expect(page.locator('.data-row')).toHaveCount(0)
-  await expect(page.locator('.empty-row')).toBeVisible()
+  await expect(page.locator('.wl-empty')).toBeVisible()
 })
 
 test('自选页近3日/近1周/近2周涨跌幅三列', async ({ page }) => {

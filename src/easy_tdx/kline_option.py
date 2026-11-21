@@ -25,6 +25,15 @@ import pandas as pd
 # 兜底配色（与前端 customColors 同表）：display/colors 未映射的列按序取用
 FALLBACK_COLORS = ["#f97316", "#a3e635", "#f472b6", "#2dd4bf", "#facc15", "#818cf8"]
 
+# 图表展示常量：与前端 web-ui/src/klineTheme.ts 的 KLINE_LAYOUT 同步。
+DEFAULT_BARS = 120
+LABEL_FONT_SIZE = 10
+LEGEND_FONT_SIZE = 11
+SLIDER_HEIGHT = 14
+SLIDER_BOTTOM = 6
+GRID_LEFT = 56
+GRID_RIGHT = 16
+
 
 def _clean_num(v: Any) -> float | None:
     """数值清洗为 JSON 原生 float（NaN/±inf/非法 → None）。
@@ -305,12 +314,12 @@ def build_kline_option(
         series.append(sj)
 
     grids: list[dict[str, Any]] = [
-        {"left": 56, "right": 16, "top": 28, "height": "48%" if has_sub else "60%"},
+        {"left": GRID_LEFT, "right": GRID_RIGHT, "top": 24, "height": "50%" if has_sub else "58%"},
         {
-            "left": 56,
-            "right": 16,
+            "left": GRID_LEFT,
+            "right": GRID_RIGHT,
             "top": "64%" if has_sub else "74%",
-            "height": "13%" if has_sub else "18%",
+            "height": "13%" if has_sub else "14%",
         },
     ]
     x_axes: list[dict[str, Any]] = [
@@ -344,7 +353,7 @@ def build_kline_option(
     ]
     axis_idx = [0, 1]
     if has_sub:
-        grids.append({"left": 56, "right": 16, "top": "81%", "height": "13%"})
+        grids.append({"left": GRID_LEFT, "right": GRID_RIGHT, "top": "81%", "height": "13%"})
         x_axes.append(
             {
                 "type": "category",
@@ -358,7 +367,7 @@ def build_kline_option(
             {
                 "gridIndex": 2,
                 "scale": True,
-                "axisLabel": {"fontSize": 10},
+                "axisLabel": {"fontSize": LABEL_FONT_SIZE},
                 "splitLine": {"show": False},
             }
         )
@@ -369,12 +378,18 @@ def build_kline_option(
     if has_sub and sub_legend != "":
         legend_names.append(sub_legend)
 
-    # 初始视窗显示最近 250 根（约一年），其余靠底部滑块往左拖。
-    # 原为 120：数据量提到 800 根后仍只露 120 根，用户会以为「没有更早的数据」。
-    start = max(0, 100 - (250 / n) * 100) if n > 0 else 0
+    # 初始视窗显示最近 120 根：与雪球日K默认密度一致，滑块保留全部历史。
+    start = max(0, 100 - (min(DEFAULT_BARS, n) / n) * 100) if n > 0 else 0
     return {
         "backgroundColor": "transparent",
-        "legend": {"data": legend_names, "top": 0, "textStyle": {"fontSize": 11}},
+        "legend": {
+            "data": legend_names,
+            "top": 0,
+            "itemWidth": 12,
+            "itemHeight": 8,
+            "itemGap": 12,
+            "textStyle": {"fontSize": LEGEND_FONT_SIZE},
+        },
         "grid": grids,
         "xAxis": x_axes,
         "yAxis": y_axes,
@@ -383,10 +398,10 @@ def build_kline_option(
             {
                 "type": "slider",
                 "xAxisIndex": axis_idx,
-                "bottom": 4,
+                "bottom": SLIDER_BOTTOM,
                 "start": start,
                 "end": 100,
-                "height": 16,
+                "height": SLIDER_HEIGHT,
             },
         ],
         "series": series,

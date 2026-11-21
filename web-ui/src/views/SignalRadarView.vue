@@ -57,6 +57,7 @@ const pushMsg = ref('')
 const symbolInput = ref('')
 const strategyList = ref<SavedStrategy[]>([])
 const pickedIds = ref<Set<string>>(new Set())
+const hasStrategies = computed(() => strategyList.value.length > 0)
 
 /** 输入的标的归一化为 MARKET:CODE（空输入 = 不限标的）。 */
 function normSymbol(): string | null {
@@ -381,7 +382,12 @@ function onLoad(r: SignalScanRow) {
           <option v-for="w in WINDOW_OPTIONS" :key="w" :value="w">{{ w }} 根</option>
         </select>
       </label>
-      <button class="primary" :disabled="scanning" @click="onScan">
+      <button
+        class="primary"
+        :disabled="scanning || !hasStrategies"
+        :title="hasStrategies ? '' : '策略库为空，请先在回测页保存策略'"
+        @click="onScan"
+      >
         {{ scanning ? '扫描中…' : `⚡ 扫描（${scanModeLabel}）` }}
       </button>
       <button
@@ -639,7 +645,9 @@ function onLoad(r: SignalScanRow) {
   margin-bottom: 12px;
 }
 .symbol-input {
-  width: 280px;
+  width: min(280px, 100%);
+  flex: 1;
+  min-width: 180px;
   padding: 5px 10px;
   font-size: 12px;
 }
@@ -663,6 +671,8 @@ function onLoad(r: SignalScanRow) {
   gap: 6px;
   font-size: 12px;
   color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .window-picker select {
   background: var(--bg-panel);
@@ -742,7 +752,8 @@ function onLoad(r: SignalScanRow) {
   align-items: center;
   justify-content: center;
   text-align: center;
-  height: 50%;
+  min-height: 320px;
+  padding: 48px 16px;
   color: var(--text-dim);
   gap: 8px;
 }
@@ -752,6 +763,15 @@ function onLoad(r: SignalScanRow) {
   color: var(--text-dim);
   max-width: 560px;
   line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .symbol-input {
+    min-width: 140px;
+  }
+  .placeholder {
+    min-height: 260px;
+  }
 }
 
 /* 汇总卡片 */

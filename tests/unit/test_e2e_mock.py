@@ -19,7 +19,9 @@ from easy_tdx.web.e2e_mock import (
     MockMacClient,
     MockTdxClient,
     _page_bars,
+    _synth_closes,
     _synth_ohlcv,
+    mock_ex_bars,
 )
 
 pytest.importorskip("fastapi")
@@ -43,6 +45,15 @@ def test_synth_ohlcv_differs_across_symbols() -> None:
     assert a != b
 
 
+def test_major_index_prices_use_realistic_anchors() -> None:
+    """看板指数必须是真实量级，不能把上证指数生成成 19 点。"""
+    assert 3000 < _synth_closes("SH", "000001", 30)[-1] < 4000
+    assert 9000 < _synth_closes("SZ", "399001", 30)[-1] < 13000
+    assert 1500 < _synth_closes("SZ", "399006", 30)[-1] < 3000
+    assert 15000 < _synth_closes("EX-US", "IXIC", 30)[-1] < 25000
+    assert 18000 < _synth_closes("EX-HK", "HSI", 30)[-1] < 28000
+
+
 def test_page_bars_newest_first_page() -> None:
     """分页语义与真实 /bars 一致：start=0 取最新 count 根，页内升序。"""
     df = _synth_ohlcv("SH", "600519", 1000)
@@ -56,6 +67,37 @@ def test_page_bars_newest_first_page() -> None:
     assert page1["datetime"].iloc[-1] < page0["datetime"].iloc[0]  # 更早一段
 
     assert len(_page_bars(df, 5000, 800)) == 0  # 越界翻页返回空
+
+
+def test_mock_ex_bars_are_valid_for_all_categories() -> None:
+    """港美股 mock 日线/分钟线都必须是正价格，不能把零价送进 K 线 option。"""
+    for category in (0, 1, 2, 3, 4, 5, 6, 7, 9, 10):
+        df = mock_ex_bars("US", "IXIC", category, 0, 30)
+        assert len(df) == 30
+        assert (df[["open", "high", "low", "close"]] > 0).all().all()
+        assert df["datetime"].is_monotonic_increasing
+
+
+async def test_market_gateway_mock_ex_bypasses_http() -> None:
+    """mock 网关的港美股路径不依赖扩展栈/腾讯 HTTP，且报价与分时可用。"""
+    from easy_tdx.web.convert import category_from_str
+    from easy_tdx.web.market_gateway import MarketGateway
+
+    gateway = MarketGateway(mock_mode=True)
+    assert gateway.ex_available
+
+    bars = await gateway.bars("US", "IXIC", category_from_str("MIN_15"), 0, 80)
+    assert len(bars) == 80
+    assert (bars["close"] > 0).all()
+    assert bars["datetime"].is_monotonic_increasing
+
+    minute = await gateway.minute("HK", "HSI")
+    assert not minute.empty
+    assert {"datetime", "price", "vol"} <= set(minute.columns)
+
+    quotes = await gateway.quotes("US", ["AAPL", "MSFT"])
+    assert len(quotes) == 2
+    assert (quotes["price"] > 0).all()
 
 
 # ── Mock 客户端契约 ──────────────────────────────────────────────────────────

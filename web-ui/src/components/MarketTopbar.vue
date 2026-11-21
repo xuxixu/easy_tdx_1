@@ -297,4 +297,17 @@ const errOpen = ref(false)
   border-radius: 7px;
   font-variant-numeric: tabular-nums;
 }
+
+@media (max-width: 900px) {
+  .topbar {
+    padding: 0 10px;
+  }
+  .market-meta,
+  .sep {
+    display: none;
+  }
+  .seg-btn {
+    padding: 4px 11px;
+  }
+}
 </style>

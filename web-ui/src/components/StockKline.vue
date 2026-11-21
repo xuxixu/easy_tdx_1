@@ -24,7 +24,8 @@ import {
 } from '../indicatorParams'
 import { presetById } from '../presetFormulas'
 import { currentTheme } from '../theme'
-import { fmt2, fmtAmount, fmtVol } from '../format'
+import { escapeHtml, fmt2, fmtAmount, fmtVol, fmtVolShares } from '../format'
+import { KLINE_LAYOUT } from '../klineTheme'
 import type { Bar, KlineChartItem } from '../types'
 
 const props = defineProps<{
@@ -181,16 +182,6 @@ async function doRefresh() {
   await doRefreshServer(seq, bars, key)
 }
 
-/** 成交量格式化（A 股手 / 港美股股）。 */
-function fmtVolUnit(v: number | null | undefined): string {
-  if (v == null || !Number.isFinite(v)) return '-'
-  if (!props.volUnitShares) return fmtVol(v)
-  const n = Math.abs(v)
-  if (n >= 1e8) return `${(v / 1e8).toFixed(2)}亿股`
-  if (n >= 1e4) return `${(v / 1e4).toFixed(2)}万股`
-  return String(Math.round(v))
-}
-
 const container = ref<HTMLDivElement>()
 let chart: echarts.ECharts | null = null
 
@@ -217,11 +208,12 @@ function render() {
   if (Array.isArray(opt['xAxis'])) {
     opt['xAxis'] = (opt['xAxis'] as Array<Record<string, unknown>>).map((x) => ({
       ...x,
-      axisLine: { ...((x['axisLine'] as object | undefined) ?? {}), lineStyle: { color: gridColor } },
+      axisLine: { ...((x['axisLine'] as Record<string, unknown> | undefined) ?? {}), lineStyle: { color: gridColor } },
       axisLabel: {
-        ...((x['axisLabel'] as object | undefined) ?? {}),
-        color: axisLabelColor,
-        fontSize: 10,
+        ...((x['axisLabel'] as Record<string, unknown> | undefined) ?? {}),
+        ...((x['axisLabel'] as Record<string, unknown> | undefined)?.show === false
+          ? {}
+          : { color: axisLabelColor, fontSize: KLINE_LAYOUT.labelFontSize }),
         hideOverlap: true,
       },
     }))
@@ -230,21 +222,49 @@ function render() {
     opt['yAxis'] = (opt['yAxis'] as Array<Record<string, unknown>>).map((y, i) => ({
       ...y,
       axisLabel: {
-        ...((y['axisLabel'] as object | undefined) ?? {}),
-        color: axisLabelColor,
+        ...((y['axisLabel'] as Record<string, unknown> | undefined) ?? {}),
+        ...((y['axisLabel'] as Record<string, unknown> | undefined)?.show === false
+          ? {}
+          : { color: axisLabelColor, fontSize: KLINE_LAYOUT.labelFontSize }),
         // 价格轴 2 位小数（formatter 是函数，过不了 JSON，后端只给空 axisLabel）
         ...(i === 0 ? { formatter: (v: number) => fmt2(v) } : {}),
       },
       splitLine: {
-        ...((y['splitLine'] as object | undefined) ?? {}),
-        lineStyle: { color: gridColor, type: 'solid' },
+        ...((y['splitLine'] as Record<string, unknown> | undefined) ?? {}),
+        lineStyle: { ...(((y['splitLine'] as Record<string, unknown> | undefined)?.lineStyle as Record<string, unknown> | undefined) ?? {}), color: gridColor, type: 'solid', opacity: 0.65 },
       },
     }))
   }
   if (Array.isArray(opt['dataZoom'])) {
     opt['dataZoom'] = (opt['dataZoom'] as Array<Record<string, unknown>>).map((z) =>
-      z['type'] === 'slider' ? { ...z, bottom: 10, height: 14 } : z,
+      z['type'] === 'slider'
+        ? {
+            ...z,
+            bottom: KLINE_LAYOUT.sliderBottom,
+            height: KLINE_LAYOUT.sliderHeight,
+            start: Math.max(
+              Number(z['start'] ?? 0),
+              Math.max(0, 100 - (KLINE_LAYOUT.defaultBars / props.bars.length) * 100),
+            ),
+          }
+        : z,
     )
+  }
+  if (Array.isArray(opt['series'])) {
+    opt['series'] = (opt['series'] as Array<Record<string, unknown>>).map((s) => {
+      if (s['name'] !== '成交量') return s
+      const data = Array.isArray(s['data']) ? (s['data'] as unknown[]) : []
+      return {
+        ...s,
+        data: data.map((point) => {
+          if (typeof point !== 'number' || !Number.isFinite(point)) return point
+          return {
+            value: point,
+            itemStyle: { color: point >= 0 ? UP_COLOR : DOWN_COLOR },
+          }
+        }),
+      }
+    })
   }
   chart.setOption(opt as never, true)
 }
@@ -268,16 +288,17 @@ function makeTooltipFormatter(bars: Bar[]) {
     const pct = prevClose > 0 ? ((b.close / prevClose - 1) * 100) : null
     const color = b.close >= b.open ? UP_COLOR : DOWN_COLOR
     const pctText = pct === null ? '-' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`
+    const volText = props.volUnitShares ? fmtVolShares(b.vol) : fmtVol(b.vol)
     const head = [
       `<b>${headDate}</b>`,
       `开 <span style="color:${color}">${fmt2(b.open)}</span>　高 <span style="color:${color}">${fmt2(b.high)}</span>`,
       `低 <span style="color:${color}">${fmt2(b.low)}</span>　收 <b style="color:${color}">${fmt2(b.close)}</b>`,
-      `涨跌 <b style="color:${color}">${pctText}</b>　量 ${fmtVolUnit(b.vol)}　额 ${fmtAmount(b.amount)}`,
+      `涨跌 <b style="color:${color}">${pctText}</b>　量 ${volText}　额 ${fmtAmount(b.amount)}`,
     ]
     const rest = arr
       .filter((x) => x.seriesName && x.seriesName !== 'K线' && x.seriesName !== '成交量')
       .filter((x) => x.value != null && Number.isFinite(Number(x.value)))
-      .map((x) => `${x.seriesName} ${fmt2(Number(x.value))}`)
+      .map((x) => `${escapeHtml(x.seriesName)} ${fmt2(Number(x.value))}`)
     return [...head, ...rest].join('<br/>')
   }
 }
@@ -330,7 +351,7 @@ watch(() => [props.preClose, props.volUnitShares], render)
 }
 .stock-kline {
   width: 100%;
-  height: 520px;
+  height: clamp(360px, 46vh, 520px);
 }
 .ind-err {
   padding: 4px 0;

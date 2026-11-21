@@ -18,6 +18,10 @@ from easy_tdx.web.watchlist_store import WatchlistStore
 
 
 class TestClosingConnection:
+    def test_busy_timeout_configured(self, tmp_path: Path) -> None:
+        with _sqlite.connect(tmp_path / "timeout.db") as conn:
+            assert conn.execute("PRAGMA busy_timeout").fetchone()[0] >= 5000
+
     def test_closes_on_context_exit(self, tmp_path: Path) -> None:
         conn = _sqlite.connect(tmp_path / "t.db")
         with conn:

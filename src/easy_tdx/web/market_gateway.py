@@ -28,6 +28,7 @@ DataFrame **列结构一致**，调用方无需关心走了哪条栈：
 from __future__ import annotations
 
 import logging
+from datetime import date, timedelta
 from typing import Any, Final
 
 import pandas as pd
@@ -44,6 +45,12 @@ from easy_tdx.markets import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _today_date() -> date:
+    """当前日期（单独成函数便于单测固定“今天”）。"""
+    return date.today()
+
 
 # 规整后保持的列顺序（与 /bars 既有契约一致）
 _NORMAL_COLS = ["open", "close", "high", "low", "vol", "amount"]
@@ -71,10 +78,12 @@ class MarketGateway:
         mac_client: Any = None,
         tdx_client: Any = None,
         mac_ex_client: Any = None,
+        mock_mode: bool = False,
     ) -> None:
         self.mac_client = mac_client
         self.tdx_client = tdx_client
         self.mac_ex_client = mac_ex_client
+        self.mock_mode = mock_mode
 
     # ------------------------------------------------------------------ #
     # 内部工具
@@ -83,17 +92,17 @@ class MarketGateway:
     @property
     def us_available(self) -> bool:
         """美股协议栈是否已连接。"""
-        return self.mac_ex_client is not None
+        return self.mock_mode or self.mac_ex_client is not None
 
     @property
     def hk_available(self) -> bool:
         """港股协议栈是否已连接（与美股共用同一条扩展栈）。"""
-        return self.mac_ex_client is not None
+        return self.mock_mode or self.mac_ex_client is not None
 
     @property
     def ex_available(self) -> bool:
         """扩展市场协议栈（港股 + 美股）是否已连接。"""
-        return self.mac_ex_client is not None
+        return self.mock_mode or self.mac_ex_client is not None
 
     def _require_ex_client(self, token: str) -> Any:
         """取扩展市场客户端，缺失时给一条指明市场与端口的报错。"""
@@ -271,6 +280,10 @@ class MarketGateway:
         token = normalize_market(market)
 
         if is_ex(token):
+            if self.mock_mode:
+                from easy_tdx.web.e2e_mock import mock_ex_bars
+
+                return _with_source(mock_ex_bars(token, code, category, start, count), "tdx")
             # 真指数（HSI/HSCEI/HSTECH/DJI/IXIC/SPX/NDX）：TDX 无，走 HTTP 源
             if _routes_to_http(token, code):
                 return await _run_blocking(_http_bars, token, code, category, start, count, adjust)
@@ -329,6 +342,10 @@ class MarketGateway:
         token = normalize_market(market)
 
         if is_ex(token):
+            if self.mock_mode:
+                from easy_tdx.web.e2e_mock import mock_ex_minute
+
+                return _with_source(mock_ex_minute(token, code, query_date), "tdx")
             if _routes_to_http(token, code):
                 return await _run_blocking(_http_minute, token, code)
             client = self._require_ex_client(token)
@@ -340,13 +357,58 @@ class MarketGateway:
 
             raise TdxConnectionError("行情客户端未连接")
         df = await self.tdx_client.get_minute_time_data(_market_enum(token), code)
-        return _with_source(self._normalize_columns(df, daily_plus=False), "tdx")
+        out = self._normalize_columns(df, daily_plus=False)
+        out = await self._ashare_minute_fallback(token, code, out)
+        return _with_source(out, "tdx")
+
+    async def _ashare_minute_fallback(
+        self, token: str, code: str, df: pd.DataFrame
+    ) -> pd.DataFrame:
+        """A 股当日分时落后时，回退到最近交易日的历史分时。
+
+        实测部分通达信服务器在周末/收盘后仍把「当日」分时返回为上一交易日
+        （如 2026-11-21 返回 11-19，而 11-20 的完整分时在历史接口里）。
+        这里比较分时最后日期与本地日期：落后就向前找最近一个非周末交易日，
+        逐日尝试 ``get_history_minute_time_data``，命中即返回。
+
+        盘中（分时已是今天）不会触发，不增加常规请求开销。
+        """
+        if df is None or df.empty or "datetime" not in df.columns:
+            return df
+        if not hasattr(self.tdx_client, "get_history_minute_time_data"):
+            return df
+        try:
+            latest = pd.to_datetime(df["datetime"], errors="coerce").max()
+        except Exception:  # noqa: BLE001 — 时间列异常按现状返回，不阻断分时
+            return df
+        if pd.isna(latest) or latest.date() >= _today_date():
+            return df
+        today = _today_date()
+        for offset in range(1, 11):
+            day = today - timedelta(days=offset)
+            if day.weekday() >= 5:
+                continue
+            try:
+                hist = await self.tdx_client.get_history_minute_time_data(
+                    _market_enum(token), code, int(day.strftime("%Y%m%d"))
+                )
+            except Exception as exc:  # noqa: BLE001 — 单日失败继续向前找
+                logger.warning("A股分时回退 %s%s %s 失败: %s", token, code, day, exc)
+                continue
+            if hist is not None and not hist.empty:
+                logger.info("A股分时落后 %s，已回退到 %s 历史分时", latest.date(), day)
+                return self._normalize_columns(hist, daily_plus=False)
+        return df
 
     async def quotes(self, market: str, codes: list[str]) -> pd.DataFrame:
         """取批量报价，按市场自动分流。"""
         token = normalize_market(market)
 
         if is_ex(token):
+            if self.mock_mode:
+                from easy_tdx.web.e2e_mock import mock_ex_quotes
+
+                return _with_source(mock_ex_quotes(token, codes), "tdx")
             http_codes = [c for c in codes if _routes_to_http(token, c)]
             tdx_codes = [c for c in codes if not _routes_to_http(token, c)]
             frames: list[pd.DataFrame] = []
@@ -429,6 +491,8 @@ class MarketGateway:
         token = normalize_market(market)
 
         if is_ex(token):
+            if self.mock_mode:
+                return pd.DataFrame()
             if _routes_to_http(token, code):
                 # 指数无逐笔：返回空表（上层显示"指数无逐笔成交"而不是 503）
                 return pd.DataFrame()
@@ -487,11 +551,19 @@ class MarketGateway:
 
     async def us_symbol_list(self, start: int = 0, count: int = 5000) -> pd.DataFrame:
         """取美股标的列表（代码 / 中文名）。"""
+        if self.mock_mode:
+            from easy_tdx.web.e2e_mock import mock_ex_symbol_list
+
+            return mock_ex_symbol_list(MARKET_US, start, count)
         client = self._require_ex_client(MARKET_US)
         return await client.goods_list(ex_market_value(MARKET_US), start=start, count=count)
 
     async def us_symbol_count(self) -> int:
         """美股标的总数。"""
+        if self.mock_mode:
+            from easy_tdx.web.e2e_mock import mock_ex_symbol_list
+
+            return len(mock_ex_symbol_list(MARKET_US, 0, 100000))
         client = self._require_ex_client(MARKET_US)
         count: Any = await client.goods_count(ex_market_value(MARKET_US))
         return int(count)
@@ -506,6 +578,10 @@ class MarketGateway:
             start/count: 分页参数（按每个子市场分别生效）。
         """
         token = normalize_market(market)
+        if self.mock_mode:
+            from easy_tdx.web.e2e_mock import mock_ex_symbol_list
+
+            return mock_ex_symbol_list(token, start, count)
         client = self._require_ex_client(token)
         frames: list[pd.DataFrame] = []
         for ex_market in ex_market_values(token):
@@ -526,6 +602,10 @@ class MarketGateway:
     async def ex_symbol_count(self, market: str) -> int:
         """外盘（港股/美股）标的总数（各子市场求和）。"""
         token = normalize_market(market)
+        if self.mock_mode:
+            from easy_tdx.web.e2e_mock import mock_ex_symbol_list
+
+            return len(mock_ex_symbol_list(token, 0, 100000))
         client = self._require_ex_client(token)
         total = 0
         for ex_market in ex_market_values(token):
@@ -599,6 +679,13 @@ def _http_bars(
     from easy_tdx.sources import ak_index
 
     cat_name = getattr(category, "name", str(category)).upper()
+    # 分钟周期：腾讯 fqkline 对指数只回 1 根快照，且高频调用会被限流
+    # （实测返回 HTTP 501）。当日分时聚合同样能给出完整盘中序列，且只打
+    # 一个 minute/query 接口——优先走它，避开不必要的 fqkline 请求。
+    if cat_name in _MINUTE_PERIODS:
+        agg = _index_minute_bars(token, code, cat_name, start, count)
+        if agg is not None and not agg.empty:
+            return _with_source(MarketGateway._normalize_columns(agg, daily_plus=False), "qq")
     source = "qq"
     try:
         if cat_name in ("DAY", "WEEK", "MONTH") and ak_index.is_enabled():
@@ -622,14 +709,13 @@ def _http_bars(
         logger.warning("akshare 指数K线失败 %s:%s，回落腾讯: %s", token, code, exc)
         from easy_tdx.sources.qq_index import fetch_bars
 
-        df = fetch_bars(token, code, cat_name, start, count)
-    if cat_name in _MINUTE_PERIODS:
-        # 腾讯对指数分钟周期只回 1 根快照（无历史分钟 K）。用当日分时聚合出
-        # 目标周期 K（能画当日盘中形态；120/240 当日数据不足则返回空）。
-        # 聚合成功则以分时聚合结果为准，否则保留腾讯快照那 1 根。
-        agg = _index_minute_bars(token, code, cat_name, start, count)
-        if agg is not None and not agg.empty:
-            df = agg
+        try:
+            df = fetch_bars(token, code, cat_name, start, count)
+        except Exception as exc:  # noqa: BLE001 — 免费源抖动不应炸整个 K 线接口
+            logger.warning("腾讯指数K线不可用 %s:%s %s: %s", token, code, cat_name, exc)
+            df = pd.DataFrame()
+    if df is None or getattr(df, "empty", True):
+        return pd.DataFrame()
     df = MarketGateway._normalize_columns(df, daily_plus=MarketGateway._is_daily_plus(category))
     return _with_source(df, source)
 

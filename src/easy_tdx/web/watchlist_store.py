@@ -124,6 +124,7 @@ class WatchlistStore:
     def add(self, market: str, code: str, name: str = "", group: str = "默认") -> WatchItem:
         """加入自选；已存在时幂等返回（仅刷新名称）。"""
         market = market.upper()
+        now = _now_iso()
         with _write_lock, self._connect() as conn:
             row = conn.execute(
                 "SELECT * FROM watchlist WHERE market = ? AND code = ?",
@@ -149,14 +150,14 @@ class WatchlistStore:
             conn.execute(
                 "INSERT INTO watchlist (market, code, name, group_name, created_at, sort_order)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
-                (market, code, name, group, _now_iso(), next_order),
+                (market, code, name, group, now, next_order),
             )
         return WatchItem(
             market=market,
             code=code,
             name=name,
             group_name=group,
-            created_at=_now_iso(),
+            created_at=now,
             sort_order=next_order,
         )
 

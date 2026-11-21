@@ -4,6 +4,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import echarts, { chartHeatNeutral, DOWN_COLOR, initChart, UP_COLOR, useChartRedraw } from '../echarts-setup'
+import { escapeHtml } from '../format'
 import type { OptimizeHeatmap } from '../types'
 
 const props = defineProps<{
@@ -34,7 +35,7 @@ function buildOption(): echarts.EChartsCoreOption {
         const yv = y[p.data[1]]
         const ret = p.data[2]
         const retStr = ret !== null ? `${(ret * 100).toFixed(2)}%` : '-'
-        return `${x_name}=${xv}, ${y_name}=${yv}<br/>收益: ${retStr}`
+        return `${escapeHtml(x_name)}=${escapeHtml(xv)}, ${escapeHtml(y_name)}=${escapeHtml(yv)}<br/>收益: ${retStr}`
       },
     },
     grid: { left: '12%', right: '5%', top: 20, bottom: 60 },

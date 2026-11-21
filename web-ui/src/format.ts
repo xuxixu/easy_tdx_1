@@ -1,5 +1,18 @@
 // 共享数字格式化工具。ECharts tooltip/axis 统一用两位小数。
 
+const HTML_ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+}
+
+/** ECharts HTML tooltip 转义：指标/板块名来自用户或远端数据，不能直接拼 HTML。 */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch] ?? ch)
+}
+
 /** 数字保留两位小数（NaN/Inf 返回 '-'）。 */
 export function fmt2(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '-'

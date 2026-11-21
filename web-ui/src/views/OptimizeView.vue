@@ -647,4 +647,29 @@ const rankingGrades = computed<GradeResult[]>(() =>
 .grade-cell {
   width: 56px;
 }
+
+@media (max-width: 1000px) {
+  .optimize-view {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .config-panel {
+    width: 100%;
+    overflow: visible;
+    padding: var(--sp-3);
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .report-panel {
+    flex: none;
+    min-height: 520px;
+    overflow: visible;
+    padding: var(--sp-3);
+  }
+  .placeholder {
+    min-height: 420px;
+    height: auto;
+    padding: 48px 16px;
+  }
+}
 </style>

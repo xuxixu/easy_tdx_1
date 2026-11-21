@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import tempfile
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field
@@ -95,7 +96,10 @@ def mask_key(key: str) -> str:
 def load_config() -> PushConfig:
     try:
         raw = json.loads(config_path().read_text("utf-8"))
-    except Exception:
+    except FileNotFoundError:
+        return PushConfig()
+    except Exception as exc:
+        logger.warning("读取推送配置失败，使用空配置: %s", exc)
         return PushConfig()
     channels: list[PushChannel] = []
     for item in raw.get("channels", []) if isinstance(raw, dict) else []:
@@ -118,9 +122,19 @@ def load_config() -> PushConfig:
 def save_config(cfg: PushConfig) -> Path:
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(cfg.to_dict(), indent=2, ensure_ascii=False), "utf-8")
-    tmp.replace(path)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=".push-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(cfg.to_dict(), indent=2, ensure_ascii=False))
+        os.replace(tmp_name, path)
+        if os.name == "posix":
+            os.chmod(path, 0o600)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
     return path
 
 

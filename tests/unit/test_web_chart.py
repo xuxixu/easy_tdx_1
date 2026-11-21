@@ -199,6 +199,40 @@ def test_deterministic():
     assert _option(body) == _option(body)
 
 
+def test_kline_style_tokens_and_viewport():
+    """K 线图默认视窗与图表 token 由前后端共享，避免样式漂移。"""
+    opt = _option({"bars": _bars(600), "items": [_ma_item()]})
+    assert opt["legend"]["itemWidth"] == 12
+    assert opt["legend"]["itemHeight"] == 8
+    assert opt["dataZoom"][1]["height"] == 14
+    assert opt["dataZoom"][1]["bottom"] == 6
+    assert opt["dataZoom"][1]["start"] == pytest.approx(80)
+    assert opt["grid"][0]["left"] == 56
+
+
+def test_repairs_inverted_ohlc_envelope():
+    """历史脏行 high<low 应被外包络修正，而不是让整段 K 线 400。"""
+    client = _client()
+    bad = _bars(3)
+    bad[1]["high"] = 0.1
+    bad[1]["low"] = 99.0
+    r = client.post("/api/v1/chart/kline-option", json={"bars": bad, "items": []})
+    assert r.status_code == 200
+    k = next(s for s in r.json()["option"]["series"] if s["name"] == "K线")
+    open_, close_, low_, high_ = k["data"][1]
+    assert high_ >= max(open_, close_, low_)
+    assert low_ <= min(open_, close_, high_)
+
+
+def test_rejects_non_finite_or_negative_ohlcv():
+    client = _client()
+    bad = _bars(3)
+    bad[1]["close"] = 0
+    r = client.post("/api/v1/chart/kline-option", json={"bars": bad, "items": []})
+    assert r.status_code == 400
+    assert "正数" in r.json()["detail"]
+
+
 def test_date_labels_rendered_once_on_bottom_grid():
     """日期轴标签只画一次，且落在最下方那个 grid 上。
 

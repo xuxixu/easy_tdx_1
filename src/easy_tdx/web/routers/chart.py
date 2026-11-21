@@ -7,6 +7,7 @@ POST /chart/kline-option：K 线 + 已决议的指标条目（公式文本与展
 
 from __future__ import annotations
 
+import math
 from typing import Any, Literal
 
 from fastapi import APIRouter
@@ -71,6 +72,28 @@ def _axis_labels(datetimes: list[str]) -> list[str]:
     return [d[:10] for d in norm]
 
 
+def _prepare_bars(bars: list[ChartBar]) -> list[tuple[float, float, float, float, float]]:
+    """校验并修正 OHLCV 包络。
+
+    上游历史指数存在 ``high < low`` / ``close`` 超出高低点的脏行；直接 400 会让
+    整段 K 线消失。这里把每根 bar 的外包络规范为
+    ``high=max(o,h,l,c)``、``low=min(o,h,l,c)``，非有限值/负价格仍拒绝。
+    """
+    out: list[tuple[float, float, float, float, float]] = []
+    for bar in bars:
+        values = (bar.open, bar.high, bar.low, bar.close, bar.vol)
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError("OHLCV 包含 NaN/Inf")
+        if bar.open <= 0 or bar.close <= 0 or bar.high <= 0 or bar.low <= 0:
+            raise ValueError("OHLC 价格必须为正数")
+        if bar.vol < 0:
+            raise ValueError("vol 不能为负数")
+        high = max(bar.open, bar.high, bar.low, bar.close)
+        low = min(bar.open, bar.high, bar.low, bar.close)
+        out.append((bar.open, high, low, bar.close, bar.vol))
+    return out
+
+
 @router.post("/chart/kline-option")
 async def kline_option(req: KlineOptionRequest) -> dict[str, Any]:
     """构建 K 线图完整 option（不含 tooltip/title，前端合并）。"""
@@ -78,13 +101,14 @@ async def kline_option(req: KlineOptionRequest) -> dict[str, Any]:
 
     import pandas as pd
 
+    prepared = _prepare_bars(req.bars)
     df = pd.DataFrame(
         {
-            "open": [b.open for b in req.bars],
-            "high": [b.high for b in req.bars],
-            "low": [b.low for b in req.bars],
-            "close": [b.close for b in req.bars],
-            "vol": [b.vol for b in req.bars],
+            "open": [b[0] for b in prepared],
+            "high": [b[1] for b in prepared],
+            "low": [b[2] for b in prepared],
+            "close": [b[3] for b in prepared],
+            "vol": [b[4] for b in prepared],
         }
     )
     specs = [
@@ -107,9 +131,9 @@ async def kline_option(req: KlineOptionRequest) -> dict[str, Any]:
 
     n = len(req.bars)
     dates = _axis_labels([b.datetime for b in req.bars])
-    ohlc = [[b.open, b.close, b.low, b.high] for b in req.bars]
-    vols = [b.vol for b in req.bars]
-    ups = [b.close >= b.open for b in req.bars]
+    ohlc = [[b[0], b[3], b[2], b[1]] for b in prepared]
+    vols = [b[4] for b in prepared]
+    ups = [b[3] >= b[0] for b in prepared]
     option = await asyncio.to_thread(
         build_kline_option,
         dates,

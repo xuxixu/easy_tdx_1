@@ -768,4 +768,24 @@ const portfolioTrades = computed<PortfolioTrade[]>(() => {
   opacity: 0.5;
   cursor: default;
 }
+
+@media (max-width: 1000px) {
+  .portfolio-view {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .config-panel {
+    width: 100%;
+    overflow: visible;
+    padding: var(--sp-3);
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .report-panel {
+    flex: none;
+    min-height: 520px;
+    overflow: visible;
+    padding: var(--sp-3);
+  }
+}
 </style>

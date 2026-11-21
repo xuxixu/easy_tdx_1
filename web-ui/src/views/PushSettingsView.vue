@@ -420,4 +420,31 @@ async function test() {
   font-family: var(--font-mono);
   font-size: 11.5px;
 }
+
+@media (max-width: 1100px) {
+  .layout {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .config-panel {
+    width: 100%;
+    overflow: visible;
+    padding: var(--sp-3);
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .info-panel {
+    overflow: visible;
+    padding: var(--sp-3);
+  }
+  .actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 600px) {
+  .row-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 </style>

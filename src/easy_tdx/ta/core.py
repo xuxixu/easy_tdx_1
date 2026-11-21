@@ -384,7 +384,10 @@ def CROSS(S1: ArrayLike, S2: ArrayLike) -> F64:
 def LONGCROSS(S1: ArrayLike, S2: ArrayLike, N: int) -> F64:
     """两条线维持 N 周期后交叉（S1 在 N 周期内均小于 S2，本期上穿）。"""
     a, b = as_f64(S1), as_f64(S2)
-    return _f64(np.logical_and(LAST(a < b, N, 1), a > b))
+    n = _as_int(N, "LONGCROSS")
+    # 检查的是“当前 bar 之前”的 N 根；把当前 bar 算进去会与 a>b 互斥。
+    was_below = pd.Series(a < b).shift(1).rolling(n).sum().to_numpy() == n
+    return _f64(np.logical_and(was_below, a > b))
 
 
 def VALUEWHEN(S: ArrayLike, X: ArrayLike) -> F64:

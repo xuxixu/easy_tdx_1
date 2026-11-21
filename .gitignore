@@ -39,7 +39,9 @@ audit-report-*.html
 
 # Playwright E2E 运行产物（trace/截图/视频）与临时配置目录
 web-ui/e2e/.results/
+web-ui/e2e/.audit/
 web-ui/test-results/
+.e2e-audit-runtime/
 web-ui/playwright-report/
 
 # ZCode agent 会话目录（本地，不入库）

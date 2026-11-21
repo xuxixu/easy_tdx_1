@@ -115,6 +115,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(ValueError)
     async def value_error_handler(request: Request, exc: ValueError) -> JSONResponse:
         request_id = uuid.uuid4().hex[:12]
+        logger.info(
+            "Bad request 400 %s %s [%s]: %s", request.method, request.url.path, request_id, exc
+        )
         return JSONResponse(
             status_code=400,
             content=ApiErrorResponse(

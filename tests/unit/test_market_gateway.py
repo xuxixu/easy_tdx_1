@@ -285,3 +285,99 @@ async def test_minute_without_query_date_keeps_default():
     gw = MarketGateway(mac_ex_client=client)
     await gw.minute("US", "SPY")
     assert client.calls[0][2] is None
+
+
+def test_http_bars_minute_prefers_intraday_aggregation(monkeypatch):
+    """指数分钟 K 不应先打 fqkline（高频会 501），应直接聚合当日分时。"""
+    from easy_tdx.web import market_gateway as mg
+
+    def _fake_minute(token, code, category, start, count):
+        assert (token, code) == ("HK", "HSI")
+        return pd.DataFrame(
+            {
+                "datetime": pd.date_range("2026-11-20 09:30", periods=2, freq="15min"),
+                "open": [100.0, 101.0],
+                "high": [101.0, 102.0],
+                "low": [99.0, 100.0],
+                "close": [101.0, 102.0],
+                "vol": [1.0, 2.0],
+                "amount": [0.0, 0.0],
+            }
+        )
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("HTTP Error 501: Not Implemented")
+
+    monkeypatch.setattr(mg, "_index_minute_bars", _fake_minute)
+    monkeypatch.setattr("easy_tdx.sources.qq_index.fetch_bars", _boom)
+    out = mg._http_bars("HK", "HSI", KlineCategory.MIN_15, 0, 800, None)
+    assert len(out) == 2
+    assert set(out["source"]) == {"qq"}
+
+
+def test_http_bars_daily_upstream_failure_returns_empty(monkeypatch):
+    """免费源日线抖动时返回空表，不把 HTTP 501 泄成接口 500。"""
+    from easy_tdx.sources import ak_index
+    from easy_tdx.web import market_gateway as mg
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("HTTP Error 501: Not Implemented")
+
+    monkeypatch.setattr(ak_index, "is_enabled", lambda: False)
+    monkeypatch.setattr("easy_tdx.sources.qq_index.fetch_bars", _boom)
+    out = mg._http_bars("HK", "HSI", KlineCategory.DAY, 0, 800, None)
+    assert out.empty
+
+
+class _MinuteClient:
+    """当日分时 + 历史分时的最小替身。"""
+
+    def __init__(self, latest: pd.DataFrame, history: pd.DataFrame) -> None:
+        self.latest = latest
+        self.history = history
+        self.history_calls: list[int] = []
+
+    async def get_minute_time_data(self, *args, **kwargs):  # noqa: ANN002, ANN003
+        return self.latest
+
+    async def get_history_minute_time_data(self, market, code, day):  # noqa: ANN001
+        self.history_calls.append(int(day))
+        return self.history
+
+
+def _minute_df(day: str) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "datetime": pd.to_datetime([f"{day} 09:30", f"{day} 09:31"]),
+            "price": [100.0, 101.0],
+            "vol": [1.0, 2.0],
+        }
+    )
+
+
+async def test_ashare_minute_falls_back_to_latest_trading_day(monkeypatch):
+    """周末/收盘后当日分时落后一天时，自动取最近交易日历史分时。"""
+    from datetime import date
+
+    from easy_tdx.web import market_gateway as mg
+
+    client = _MinuteClient(_minute_df("2026-11-19"), _minute_df("2026-11-20"))
+    gw = MarketGateway(tdx_client=client)
+    monkeypatch.setattr(mg, "_today_date", lambda: date(2026, 11, 21))
+    out = await gw.minute("SH", "000001")
+    assert pd.to_datetime(out["datetime"]).max().date() == date(2026, 11, 20)
+    assert client.history_calls == [20261120]
+
+
+async def test_ashare_minute_fresh_does_not_query_history(monkeypatch):
+    """盘中分时已是今天时不回退，避免每次分时都多打历史接口。"""
+    from datetime import date
+
+    from easy_tdx.web import market_gateway as mg
+
+    client = _MinuteClient(_minute_df("2026-11-20"), _minute_df("2026-11-19"))
+    gw = MarketGateway(tdx_client=client)
+    monkeypatch.setattr(mg, "_today_date", lambda: date(2026, 11, 20))
+    out = await gw.minute("SH", "000001")
+    assert pd.to_datetime(out["datetime"]).max().date() == date(2026, 11, 20)
+    assert client.history_calls == []

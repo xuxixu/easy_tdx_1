@@ -2,8 +2,8 @@
 # 运行时依赖（pandas/tzdata/click 等）由 pyproject.toml 的下界+上界约束，
 # 此文件仅锁定 [dev] 工具链（pytest/mypy/ruff/scipy/coverage 等）。
 #
-# 版本基线：pyproject.toml 声明 requires-python = ">=3.15"，CI 矩阵跑
-# ["3.15"]（本地机器 Python 3.15.1）。因此所有锁定版本必须能在 Python 3.15
+# 版本基线：pyproject.toml 声明 requires-python = ">=3.14"，CI 矩阵跑
+# ["3.14"]（本地机器 Python 3.14.10）。因此所有锁定版本必须能在 Python 3.14
 # 上安装，并与 uv.lock 解析结果保持一致；升级任一工具后请重新 `uv lock` 并
 # 在本地 `uv sync --all-extras` 验证后再提交。
 

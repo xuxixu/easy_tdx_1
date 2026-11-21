@@ -4,8 +4,15 @@
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import echarts, { chartAxisColor, DOWN_COLOR, initChart, UP_COLOR, useChartRedraw } from '../echarts-setup'
-import { fmt2 } from '../format'
+import echarts, {
+  chartAxisColor,
+  chartKlineColors,
+  DOWN_COLOR,
+  initChart,
+  UP_COLOR,
+  useChartRedraw,
+} from '../echarts-setup'
+import { fmt2, fmtAmount, fmtVol } from '../format'
 import type { Bar, Trade } from '../types'
 
 const props = defineProps<{
@@ -40,6 +47,12 @@ function buildOption(): echarts.EChartsCoreOption {
   const dates = keys.map((k) => (isIntraday ? k.replace('T', ' ').slice(5, 16) : k.slice(0, 10)))
 
   const ohlc = props.bars.map((b) => [b.open, b.close, b.low, b.high])
+  const vols = props.bars.map((b) => ({
+    value: b.vol,
+    itemStyle: { color: b.close >= b.open ? UP_COLOR : DOWN_COLOR },
+  }))
+  const colors = chartKlineColors()
+  const start = Math.max(0, 100 - (120 / props.bars.length) * 100)
 
   // 买卖点 markPoint：按 trade.datetime 查 K线 index，price 定位 y 轴。
   // 注意：回测引擎的 trades datetime 目前是日线精度（YYYY-MM-DDT00:00:00），
@@ -77,35 +90,77 @@ function buildOption(): echarts.EChartsCoreOption {
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'cross' },
-      valueFormatter: (v: number | string) => fmt2(Number(v)),
-    },
-    legend: { data: ['K线'], top: 0 },
-    grid: { left: '8%', right: '3%', top: 30, bottom: 60 },
-    xAxis: {
-      type: 'category',
-      data: dates,
-      boundaryGap: true,
-      axisLine: { onZero: false },
-      splitLine: { show: false },
-      // 强制显示原始日期字符串，避免 ECharts 把 "2024-01-15" 当时间对象
-      // 解析后默认按 {MM}-{dd} {HH}:{mm} 显示（丢年份）
-      axisLabel: {
-        formatter: (v: string) => v,
+      formatter: (params: unknown) => {
+        const arr = params as Array<{ dataIndex: number }>
+        if (!arr.length) return ''
+        const i = arr[0].dataIndex
+        const b = props.bars[i]
+        if (!b) return ''
+        const key = keys[i]
+        const intraday = key.length > 13 && key.slice(11, 16) !== '00:00'
+        const headDate = intraday ? key.slice(0, 16).replace('T', ' ') : key.slice(0, 10)
+        const prevClose = i > 0 ? props.bars[i - 1].close : b.open
+        const pct = prevClose > 0 ? (b.close / prevClose - 1) * 100 : null
+        const color = b.close >= b.open ? UP_COLOR : DOWN_COLOR
+        const pctText = pct === null ? '-' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`
+        return [
+          `<b>${headDate}</b>`,
+          `开 <span style="color:${color}">${fmt2(b.open)}</span>　高 <span style="color:${color}">${fmt2(b.high)}</span>`,
+          `低 <span style="color:${color}">${fmt2(b.low)}</span>　收 <b style="color:${color}">${fmt2(b.close)}</b>`,
+          `涨跌 <b style="color:${color}">${pctText}</b>　量 ${fmtVol(b.vol)}　额 ${fmtAmount(b.amount)}`,
+        ].join('<br/>')
       },
     },
-    yAxis: {
-      scale: true,
-      splitLine: { lineStyle: { color: chartAxisColor() } },
-      axisLabel: { formatter: (v: number) => fmt2(v) },
-    },
+    legend: { data: ['K线', '成交量'], top: 0 },
+    grid: [
+      { left: 56, right: 16, top: 24, height: '58%' },
+      { left: 56, right: 16, top: '74%', height: '14%' },
+    ],
+    xAxis: [
+      {
+        type: 'category',
+        gridIndex: 0,
+        data: dates,
+        boundaryGap: true,
+        axisLine: { onZero: false },
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: { show: false },
+      },
+      {
+        type: 'category',
+        gridIndex: 1,
+        data: dates,
+        boundaryGap: true,
+        axisTick: { show: false },
+        splitLine: { show: false },
+        axisLabel: {
+          color: colors.muted,
+          fontSize: 10,
+          hideOverlap: true,
+          formatter: (v: string) => v,
+        },
+      },
+    ],
+    yAxis: [
+      {
+        gridIndex: 0,
+        scale: true,
+        splitLine: { lineStyle: { color: chartAxisColor(), opacity: 0.65 } },
+        axisLabel: { color: colors.muted, fontSize: 10, formatter: (v: number) => fmt2(v) },
+      },
+      { gridIndex: 1, axisLabel: { show: false }, splitLine: { show: false } },
+    ],
     dataZoom: [
-      { type: 'inside', start: 60, end: 100 },
-      { type: 'slider', bottom: 10, start: 60, end: 100 },
+      { type: 'inside', xAxisIndex: [0, 1], start, end: 100 },
+      { type: 'slider', xAxisIndex: [0, 1], bottom: 6, height: 14, start, end: 100 },
     ],
     series: [
       {
         name: 'K线',
         type: 'candlestick',
+        xAxisIndex: 0,
+        yAxisIndex: 0,
         data: ohlc,
         itemStyle: {
           color: UP_COLOR,
@@ -117,6 +172,14 @@ function buildOption(): echarts.EChartsCoreOption {
           data: markPoints,
           label: { show: false },
         },
+      },
+      {
+        name: '成交量',
+        type: 'bar',
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        data: vols,
+        barWidth: '60%',
       },
     ],
   }

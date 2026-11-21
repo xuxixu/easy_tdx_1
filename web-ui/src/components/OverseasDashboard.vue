@@ -204,6 +204,8 @@ const barsLoading = ref(false)
 const barsGuard = createSeqGuard()
 
 const kCategory = ref<Category>('DAY')
+/** 美股指数分钟 K 走 ETF 代理时，在面板上明示代理标的。 */
+const klineProxy = ref('')
 const K_CATS: Array<{ value: Category; label: string }> = [
   { value: 'DAY', label: '日K' },
   { value: 'WEEK', label: '周K' },
@@ -436,10 +438,19 @@ async function loadFocal() {
   const my = barsGuard.next()
   barsLoading.value = true
   barsError.value = ''
+  klineProxy.value = ''
   try {
+    // 美股指数在扩展栈里只有 1 根分钟快照（120/240 分还会直接报错），
+    // 分钟周期改取高相关 ETF（纳指→QQQ / 道指→DIA / 标普→SPY）代理渲染，
+    // 走势形态一致、点位是 ETF，必须像分时一样在面板上明示。
+    const proxy =
+      props.market === 'US' && kCategory.value.startsWith('MIN_')
+        ? (INDEX_ETF_PROXY[focal.value.code] ?? null)
+        : null
+    const target = proxy ?? focal.value
     const fetched = await fetchBars(
-      focal.value.market,
-      focal.value.code,
+      target.market,
+      target.code,
       kCategory.value,
       undefined,
       undefined,
@@ -447,6 +458,7 @@ async function loadFocal() {
     if (barsGuard.stale(my)) return
     if (fetched.length === 0) throw new Error('无K线数据（可能为新股或代码有误）')
     bars.value = fetched
+    klineProxy.value = proxy?.label ?? ''
   } catch (e) {
     if (barsGuard.stale(my)) return
     bars.value = []
@@ -766,6 +778,9 @@ onBeforeUnmount(() => {
         <div class="k-head">
           <h3>{{ focal.name }} <span class="dim mono code">{{ focal.market }}{{ focal.code }}</span></h3>
           <SourceBadge :source="barsSource" />
+          <span v-if="klineProxy && !minuteMode" class="k-proxy">
+            分钟K以 {{ klineProxy }} 代理
+          </span>
           <span class="k-cats">
             <button
               v-for="c in K_CATS"
@@ -869,7 +884,7 @@ onBeforeUnmount(() => {
             </div>
         </div>
         <div v-else-if="barsTooFew" class="loading">
-          {{ focal.name }} K 线数据源仅提供实时快照，画不出 K 线。
+          {{ focal.name }} 该周期仅返回 1 根 K 线（数据源不提供更长历史），暂不能绘图。
           <button v-if="etfProxy" class="chip" @click="focal = { ...etfProxy }; loadFocal()">
             切 {{ etfProxy.name }} 看完整 K 线
           </button>
@@ -1247,10 +1262,21 @@ onBeforeUnmount(() => {
 }
 .k-head h3 {
   margin-right: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .k-head .code {
   font-size: 11px;
   font-weight: 400;
+}
+/* 美股指数分钟 K 用 ETF 代理时的明示徽标：点位不是指数本身 */
+.k-proxy {
+  font-size: var(--fs-xs);
+  color: var(--warn);
+  border: 1px solid var(--warn-line);
+  border-radius: 4px;
+  padding: 1px 6px;
+  white-space: nowrap;
 }
 .k-cats {
   display: inline-flex;
@@ -1572,6 +1598,28 @@ onBeforeUnmount(() => {
     padding-top: 14px;
     border-left: none;
     border-top: 1px solid var(--hairline);
+  }
+}
+
+/* 窄屏（含侧栏展开的笔记本/分屏）：期权右栏下移，避免把 K 线压成
+ * 一百多像素宽的细条；指数卡改为自适应宽度并允许换行。 */
+@media (max-width: 1180px) {
+  .ov-shell.has-rail {
+    flex-direction: column;
+  }
+  .ov-rail {
+    width: 100%;
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .ov-head {
+    flex-wrap: wrap;
+  }
+  .idx-card {
+    flex: 1 1 200px;
   }
 }
 </style>

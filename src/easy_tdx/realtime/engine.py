@@ -170,6 +170,7 @@ class RealtimeStrategy:
         """
         self._event_bus = event_bus
         self._params = kwargs
+        self._signal_tasks: set[asyncio.Future[Any]] = set()
 
     def on_tick(self, event: MarketEvent) -> None:
         """处理 tick 事件（用户实现）。
@@ -213,5 +214,18 @@ class RealtimeStrategy:
             timestamp=event.timestamp,
             data={"direction": direction},
         )
-        # fire-and-forget signal publish
-        asyncio.ensure_future(self._event_bus.publish(signal_event))
+        # fire-and-forget signal publish：保留强引用并回收异常，避免任务被 GC
+        task = asyncio.ensure_future(self._event_bus.publish(signal_event))
+        self._signal_tasks.add(task)
+        task.add_done_callback(self._signal_done)
+
+    def _signal_done(self, task: asyncio.Future[Any]) -> None:
+        self._signal_tasks.discard(task)
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.error(
+                "信号发布失败",
+                exc_info=(type(exc), exc, exc.__traceback__),
+            )

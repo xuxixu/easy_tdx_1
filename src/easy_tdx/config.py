@@ -27,6 +27,7 @@
 """
 
 import json
+import logging
 import os
 import threading
 from collections.abc import Callable
@@ -34,6 +35,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 from zoneinfo import ZoneInfo
+
+logger = logging.getLogger(__name__)
 
 _CONFIG_DIR = Path(os.environ.get("EASY_TDX_CONFIG_DIR", str(Path.home() / ".easy_tdx")))
 _CONFIG_FILE = _CONFIG_DIR / "config.json"
@@ -211,8 +214,8 @@ def _load() -> dict[str, Any]:
     try:
         if _CONFIG_FILE.exists():
             return cast(dict[str, Any], json.loads(_CONFIG_FILE.read_text("utf-8")))
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("配置读取失败，使用默认配置 %s: %s", _CONFIG_FILE, exc)
     return {}
 
 

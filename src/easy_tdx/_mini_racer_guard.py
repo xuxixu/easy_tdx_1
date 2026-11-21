@@ -7,7 +7,7 @@ akshare 的多个模块（``index_stock_us_sina`` / ``fund_em`` …）在函数�
 !IsConfigurablePoolInitialized()`` ——这是进程级硬崩溃，try/except 拦不住，
 会连带把整个 easy-tdx 服务/重建脚本打挂。
 
-实机复现（Python 3.15 + mini-racer 0.14.1）：8 线程并发各建一个
+实机复现（Python 3.14 + mini-racer 0.14.1）：8 线程并发各建一个
 ``MiniRacer()`` 必崩；而**只要进程启动时在主线程先构造并 eval 一次**
 （完成全局初始化），之后任意线程并发新建实例都不再崩。原因是 V8 的平台级
 初始化已由主线程串行做完，后续实例只是复用同一份已配置好的全局池。

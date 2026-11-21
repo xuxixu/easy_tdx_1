@@ -158,6 +158,29 @@ def _attach_derived(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _sanitize_ex_bars(df: pd.DataFrame) -> pd.DataFrame:
+    """剔除外盘行情中的非正/非有限 OHLC 脏行。
+
+    美股长历史（尤其 60M 重采样到 120M/240M）会混入 split 调整错误的负价
+    bar，如 QQQ 2016-07-06 的 low/close = -20.79。单根脏行会让前端 K 线
+    指标接口整段 400（OHLC 必须为正），因此在外盘路径入口直接丢弃。
+
+    A 股 QFQ 负价是复权语义的一部分，不能走这里；本函数只用于港美股。
+    """
+    if df is None or df.empty:
+        return df
+    cols = [c for c in ("open", "high", "low", "close") if c in df.columns]
+    if not cols:
+        return df
+    values = df[cols].apply(pd.to_numeric, errors="coerce")
+    valid = np.isfinite(values).all(axis=1) & (values > 0).all(axis=1)
+    dropped = int((~valid).sum())
+    if dropped:
+        _logger.warning("/bars 外盘脏数据剔除 %d 根（OHLC 非正/非有限）", dropped)
+        return df.loc[valid].reset_index(drop=True)
+    return df
+
+
 async def _fetch_resampled(
     market: str,
     code: str,
@@ -294,6 +317,7 @@ async def _fetch_ex_resampled(
     raw = await gateway.bars(market, code, _cat("MIN_60"), start * factor, count * factor, adjust)
     if raw is None or raw.empty:
         return pd.DataFrame()
+    raw = _sanitize_ex_bars(raw)
     if "datetime" not in raw.columns:
         # 真指数快照源（如 HSI 落到腾讯快照）只有 date 列的单日行：没有 60M
         # 可供合成，诚实 400 而不是把日线当 240M 返回
@@ -440,6 +464,7 @@ async def security_bars(
             return _bars_resp(_attach_derived(ex_df), None)
         cat = category_from_str(category)
         ex_df = await gateway.bars(market, code, cat, start, count, adjust=adjust_from_str(adjust))
+        ex_df = _sanitize_ex_bars(ex_df)
         return _bars_resp(_attach_derived(ex_df), None)
 
     if resampled_factor == 2:

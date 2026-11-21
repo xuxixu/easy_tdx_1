@@ -150,6 +150,20 @@ def test_json_fields_with_unicode(store: StrategyStore):
     assert got.tags == ["标签一", "标签二"]
 
 
+def test_corrupt_json_fields_degrade_to_defaults(store: StrategyStore):
+    rec = store.add(_sample_single())
+    with sqlite3.connect(store.db_path) as conn:
+        conn.execute(
+            "UPDATE strategies SET params = ?, tags = ?, context = ? WHERE id = ?",
+            ("{broken", '{"not":"list"}', "[]", rec.id),
+        )
+    got = store.get(rec.id)
+    assert got is not None
+    assert got.params == {}
+    assert got.tags == []
+    assert got.context == {}
+
+
 # ── 路由端到端测试（TestClient）──────────────────────────────────────────────
 
 

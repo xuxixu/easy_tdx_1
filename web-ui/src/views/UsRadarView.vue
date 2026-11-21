@@ -504,4 +504,14 @@ function why(section: string): string | undefined {
   border-radius: 2px;
   background: var(--bg-elevated);
 }
+
+@media (max-width: 900px) {
+  .radar-main {
+    gap: 20px;
+    padding: 14px 10px 28px;
+  }
+  .radar-foot {
+    padding: 12px 10px 16px;
+  }
+}
 </style>

@@ -11,6 +11,7 @@ import {
   fetchMarketStat,
   fetchRankList,
   fetchMinute,
+  fetchQuotes,
   formatError,
 } from '../api'
 import { dirClass, fmtAmount, fmtPctSigned, fmtVol } from '../format'
@@ -65,6 +66,18 @@ async function loadIdxSparks() {
     } catch {
       // 单指数失败跳过
     }
+  }
+}
+
+/** 休市/SSE 慢拍时先拉一次指数报价，避免首屏指数卡长时间显示“—”。 */
+async function loadIdxQuotes() {
+  try {
+    const quotes = await fetchQuotes(
+      INDEXES.map((idx) => ({ market: idx.symbol.slice(0, 2), code: idx.symbol.slice(2) })),
+    )
+    quoteStore.seedQuotes(quotes)
+  } catch {
+    // SSE 仍会后续补上，静默降级
   }
 }
 
@@ -435,6 +448,7 @@ const sessionLabel = computed(() => {
 })
 
 function refreshAll() {
+  loadIdxQuotes()
   loadStat()
   loadBoards()
   loadRanks()
@@ -452,6 +466,7 @@ function tickIfActive() {
 
 function slowTickIfActive() {
   if (autoPaused.value) return
+  loadIdxQuotes()
   loadRanks()
   loadBoards()
   loadIdxSparks()
@@ -787,6 +802,7 @@ function openBoard(code: string | undefined, name: string | undefined) {
 .session-bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: var(--sp-3);
   font-size: 12px;
@@ -853,12 +869,13 @@ function openBoard(code: string | undefined, name: string | undefined) {
   color: var(--accent);
 }
 .idx-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
   margin-bottom: 12px;
 }
 .idx-card {
-  flex: 1;
+  min-width: 0;
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -906,7 +923,7 @@ function openBoard(code: string | undefined, name: string | undefined) {
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
   gap: 10px;
 }
 .dist-card {
@@ -1133,5 +1150,23 @@ function openBoard(code: string | undefined, name: string | undefined) {
 }
 .dim {
   color: var(--text-dim);
+}
+
+@media (max-width: 900px) {
+  .dash {
+    padding: var(--sp-3);
+  }
+  .idx-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .idx-price {
+    font-size: 18px;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .manual-refresh {
+    margin-left: 0;
+  }
 }
 </style>

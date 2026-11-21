@@ -540,8 +540,28 @@ onMounted(() => loadIndex(activeIdx.value))
   color: var(--text-muted);
 }
 @media (max-width: 1024px) {
+  .calendar-view {
+    padding: var(--sp-3);
+  }
+  .view-head {
+    flex-wrap: wrap;
+  }
+  .legend {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    margin-top: 2px;
+  }
+  .tb-spacer {
+    display: none;
+  }
   .stat-strip {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .cal-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

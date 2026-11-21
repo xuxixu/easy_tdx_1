@@ -37,7 +37,15 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["MockTdxClient", "MockMacClient", "E2E_MOCK_ENV"]
+__all__ = [
+    "MockTdxClient",
+    "MockMacClient",
+    "E2E_MOCK_ENV",
+    "mock_ex_bars",
+    "mock_ex_minute",
+    "mock_ex_quotes",
+    "mock_ex_symbol_list",
+]
 
 #: 激活环境变量名（serve 启动时读取，见 web/app.py lifespan）。
 E2E_MOCK_ENV = "EASY_TDX_E2E_MOCK"
@@ -45,6 +53,61 @@ E2E_MOCK_ENV = "EASY_TDX_E2E_MOCK"
 # 合成 K 线总根数（约 10.4 年日线）。前端默认区间 2020-01-06 ~ 今天约 1660 根，
 # 翻页上限 10×800；2600 根既覆盖默认区间，又让第 3 页就翻到数据起点。
 _HISTORY_BARS = 2600
+
+# 港美股 mock 标的（搜索 / 列表 / 默认指数都能命中）
+_EX_SYMBOLS: dict[str, list[tuple[str, str]]] = {
+    "US": [
+        ("IXIC", "纳斯达克综合指数"),
+        ("DJI", "道琼斯工业指数"),
+        ("SPX", "标普500指数"),
+        ("NDX", "纳斯达克100指数"),
+        ("SPY", "标普500ETF"),
+        ("QQQ", "纳斯达克100ETF"),
+        ("DIA", "道指ETF"),
+        ("AAPL", "苹果"),
+        ("MSFT", "微软"),
+        ("NVDA", "英伟达"),
+    ],
+    "HK": [
+        ("HSI", "恒生指数"),
+        ("HSCEI", "国企指数"),
+        ("HSTECH", "恒生科技指数"),
+        ("00700", "腾讯控股"),
+        ("09988", "阿里巴巴-W"),
+        ("03690", "美团-W"),
+        ("02800", "盈富基金"),
+        ("00005", "汇丰控股"),
+    ],
+}
+
+#: 指数/主要标的的价格锚点与日波动率。E2E 也要显示成“像真实行情”的量级，
+#: 否则 A 股看板会把上证指数画成 19.31 点、恒指画成 30 点，看起来像数据错乱。
+_PRICE_ANCHORS: dict[tuple[str, str], tuple[float, float]] = {
+    ("SH", "000001"): (3520.0, 0.004),
+    ("SH", "000300"): (4050.0, 0.004),
+    ("SH", "000688"): (1020.0, 0.006),
+    ("SZ", "399001"): (10800.0, 0.005),
+    ("SZ", "399005"): (6800.0, 0.005),
+    ("SZ", "399006"): (2280.0, 0.007),
+    ("EX-US", "IXIC"): (20100.0, 0.006),
+    ("EX-US", "DJI"): (45200.0, 0.005),
+    ("EX-US", "SPX"): (6480.0, 0.005),
+    ("EX-US", "NDX"): (22100.0, 0.006),
+    ("EX-US", "SPY"): (648.0, 0.008),
+    ("EX-US", "QQQ"): (592.0, 0.009),
+    ("EX-US", "DIA"): (452.0, 0.008),
+    ("EX-US", "AAPL"): (232.0, 0.012),
+    ("EX-US", "MSFT"): (512.0, 0.011),
+    ("EX-US", "NVDA"): (188.0, 0.018),
+    ("EX-HK", "HSI"): (23200.0, 0.006),
+    ("EX-HK", "HSCEI"): (8200.0, 0.007),
+    ("EX-HK", "HSTECH"): (5100.0, 0.009),
+    ("EX-HK", "00700"): (420.0, 0.012),
+    ("EX-HK", "09988"): (108.0, 0.014),
+    ("EX-HK", "03690"): (126.0, 0.016),
+    ("EX-HK", "02800"): (25.0, 0.007),
+    ("EX-HK", "00005"): (72.0, 0.009),
+}
 
 #: 各市场证券总数（GET /security/count 用；取值量级对齐真实 A 股市场）。
 _MARKET_SECURITY_COUNTS = {"SH": 2275, "SZ": 2911, "BJ": 263}
@@ -121,12 +184,23 @@ def _display_name(market: Any, code: str) -> str:
     ``code|SH`` 键消歧；其余市场直接按代码查。"""
     if _market_str(market) == "SH" and f"{code}|SH" in _KNOWN_NAMES:
         return _KNOWN_NAMES[f"{code}|SH"]
+    for symbols in _EX_SYMBOLS.values():
+        for sym, name in symbols:
+            if sym == code:
+                return name
     return _KNOWN_NAMES.get(code, f"股票{code}")
 
 
 def _synth_closes(market: Any, code: str, n: int) -> np.ndarray:
-    """生成 n 根确定性随机游走收盘价（指数基准价位 5~50 元）。"""
+    """生成 n 根确定性随机游走收盘价。指数/主要标的走真实量级锚点。"""
     rng = np.random.default_rng(_seed(market, code))
+    anchor = _PRICE_ANCHORS.get((_market_str(market), code.upper()))
+    if anchor is not None:
+        base, vol = anchor
+        rets = rng.normal(0.0002, vol, n)
+        path = base * np.exp(np.cumsum(rets))
+        # 最新价锚回基准，避免长序列随机漂移到离谱量级。
+        return np.asarray(path * (base / path[-1]), dtype=float)
     base = 5.0 + rng.uniform(0.0, 45.0)
     rets = rng.normal(0.0004, 0.018, n)
     return base * np.cumprod(1.0 + rets)
@@ -165,6 +239,75 @@ def _page_bars(full: pd.DataFrame, start: int, count: int) -> pd.DataFrame:
     if hi <= 0 or lo >= n:
         return full.iloc[0:0]
     return full.iloc[lo:hi]
+
+
+def mock_ex_bars(
+    token: str, code: str, category: Any, start: int = 0, count: int = 800
+) -> pd.DataFrame:
+    """港美股 mock K 线（含真指数与分钟周期，不再触发腾讯 HTTP）。"""
+    from easy_tdx._df import _category_to_minutes
+
+    market_key = f"EX-{token}"
+    full = _synth_ohlcv(market_key, code, _HISTORY_BARS)
+    minutes = _category_to_minutes(int(category))
+    if minutes:
+        # 给分钟周期一条单调时间轴；数值仍用同一套确定性 OHLCV。
+        full["datetime"] = pd.date_range(
+            end=pd.Timestamp.now().floor("min"),
+            periods=len(full),
+            freq=f"{minutes}min",
+        )
+    return _page_bars(full, start, count).reset_index(drop=True)
+
+
+def mock_ex_minute(token: str, code: str, query_date: int | None = None) -> pd.DataFrame:
+    """港美股 mock 分时（当日平表，价量列与真实 /minute 同构）。"""
+    date_int = query_date or int(pd.Timestamp.now().strftime("%Y%m%d"))
+    market_key = f"EX-{token}"
+    df = _synth_minute_df(market_key, code, date_int)
+    df["avg_price"] = df["price"].expanding().mean()
+    df["pre_close"] = float(_synth_closes(market_key, code, 30)[-2])
+    return df
+
+
+def mock_ex_quotes(token: str, codes: list[str]) -> pd.DataFrame:
+    """港美股 mock 批量报价（价格/量额/五档字段齐全）。"""
+    market_key = f"EX-{token}"
+    rows: list[dict[str, Any]] = []
+    for code in codes:
+        closes = _synth_closes(market_key, code, 30)
+        price = float(closes[-1])
+        pre_close = float(closes[-2])
+        rng = np.random.default_rng(_seed(market_key, code) ^ 0xBEEF)
+        bid1 = round(price - 0.02, 2)
+        ask1 = round(price + 0.02, 2)
+        rows.append(
+            {
+                "market": token,
+                "code": code,
+                "name": _display_name(market_key, code),
+                "close": price,
+                "price": price,
+                "pre_close": pre_close,
+                "open": float(closes[-1]),
+                "high": round(price * 1.01, 2),
+                "low": round(price * 0.99, 2),
+                "vol": float(rng.integers(10_000, 900_000)),
+                "amount": price * float(rng.integers(10_000, 900_000)),
+                **{f"bid{i}": round(bid1 - 0.01 * (i - 1), 2) for i in range(1, 6)},
+                **{f"ask{i}": round(ask1 + 0.01 * (i - 1), 2) for i in range(1, 6)},
+                **{f"bid_vol{i}": float(rng.integers(10, 500)) for i in range(1, 6)},
+                **{f"ask_vol{i}": float(rng.integers(10, 500)) for i in range(1, 6)},
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def mock_ex_symbol_list(token: str, start: int = 0, count: int = 3000) -> pd.DataFrame:
+    """港美股 mock 标的列表（搜索索引 / 标的总数用）。"""
+    rows = _EX_SYMBOLS.get(token.upper(), [])
+    sliced = rows[start : start + count]
+    return pd.DataFrame(sliced, columns=["code", "name"])
 
 
 def _quote_dict(mkt_enum: Any, code: str) -> dict[str, Any]:

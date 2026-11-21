@@ -125,6 +125,7 @@ const sseLabel: Record<string, string> = {
   flex: 1;
   display: flex;
   min-height: 0;
+  min-width: 0;
 }
 .global-disclaimer {
   flex-shrink: 0;
@@ -264,6 +265,7 @@ const sseLabel: Record<string, string> = {
 }
 .app-main {
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -281,5 +283,53 @@ const sseLabel: Record<string, string> = {
   background: var(--warn-soft);
   border: 1px solid var(--warn-line);
   border-radius: var(--radius);
+}
+
+@media (max-width: 1180px) {
+  .sidebar {
+    width: 168px;
+  }
+  .brand {
+    padding: 14px 14px 12px;
+  }
+  .side-nav {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    width: 154px;
+  }
+  .brand-name {
+    font-size: 14px;
+  }
+  .side-nav a,
+  .nav-disabled {
+    padding: 7px 9px;
+    font-size: 12.5px;
+  }
+  .nav-group {
+    padding: 12px 8px 5px;
+  }
+}
+
+@media (max-width: 760px) {
+  .sidebar {
+    width: 146px;
+  }
+  .brand {
+    padding: 12px 12px 10px;
+  }
+  .brand-sub,
+  .brand-ver {
+    display: none;
+  }
+  .global-disclaimer {
+    padding: 4px 8px;
+    font-size: 9px;
+    line-height: 1.4;
+  }
 }
 </style>

@@ -376,6 +376,14 @@ function connectRealtime(symbol: string, onTick: (f: TickFrame) => void) {
 - Swagger UI: http://localhost:8000/docs
 - ReDoc: http://localhost:8000/redoc
 
+### CORS 与本地安全边界
+
+默认只允许 `localhost` / `127.0.0.1` / `::1` 的网页调用 API。服务本身无鉴权且包含写操作，不应向任意 Origin 开放。需要 LAN 或远程前端时，通过逗号分隔的 `EASY_TDX_CORS_ORIGINS` 显式列出可信来源，例如：
+
+```bash
+EASY_TDX_CORS_ORIGINS="https://dashboard.example.com,http://192.168.1.20:5173"
+```
+
 ## 编程 API
 
 ```python

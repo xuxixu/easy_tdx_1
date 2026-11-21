@@ -435,4 +435,29 @@ function latencyText(ms: number | null): string {
   color: var(--text-dim);
   padding: 40px;
 }
+
+@media (max-width: 1000px) {
+  .layout {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .config-panel {
+    width: 100%;
+    overflow: visible;
+    padding: var(--sp-3);
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .report-panel {
+    overflow: visible;
+    padding: var(--sp-3);
+  }
+  .host-table {
+    min-width: 560px;
+  }
+  .host-table th,
+  .host-table td {
+    white-space: nowrap;
+  }
+}
 </style>

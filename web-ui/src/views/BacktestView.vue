@@ -656,6 +656,30 @@ const aiTip = computed(() =>
   margin-bottom: 12px;
 }
 
+@media (max-width: 1000px) {
+  .backtest-view {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .config-panel {
+    width: 100%;
+    overflow: visible;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .report-panel {
+    flex: none;
+    min-height: 520px;
+    overflow: visible;
+    padding: var(--sp-3);
+  }
+  .placeholder {
+    min-height: 420px;
+    height: auto;
+    padding: 48px 16px;
+  }
+}
+
 /* 结果工具条 + 保存对话框 */
 .result-toolbar {
   display: flex;

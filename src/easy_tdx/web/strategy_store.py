@@ -50,6 +50,15 @@ def _now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _json_value(value: str | None, default: Any, expected: type) -> Any:
+    """损坏/类型不符的 JSON 字段降级为默认值，不让单条坏记录拖垮整个列表。"""
+    try:
+        parsed = json.loads(value) if value else default
+    except json.JSONDecodeError, TypeError:
+        return default
+    return parsed if isinstance(parsed, expected) else default
+
+
 @dataclass
 class SavedStrategy:
     """一条已保存策略记录（存配置 + 当时成绩快照 + 上下文）。
@@ -95,17 +104,17 @@ class SavedStrategy:
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> SavedStrategy:
         """从数据库行构造（JSON 字段反序列化，tags 为 JSON 数组）。"""
-        tags = json.loads(row["tags"]) if row["tags"] else []
+        tags = [t for t in _json_value(row["tags"], [], list) if isinstance(t, str)]
         return cls(
             id=row["id"],
             name=row["name"],
             kind=row["kind"],
             strategy=row["strategy"],
             strategy_label=row["strategy_label"] or "",
-            params=json.loads(row["params"]) if row["params"] else {},
-            context=json.loads(row["context"]) if row["context"] else {},
-            trade_config=json.loads(row["trade_config"]) if row["trade_config"] else {},
-            snapshot=json.loads(row["snapshot"]) if row["snapshot"] else {},
+            params=_json_value(row["params"], {}, dict),
+            context=_json_value(row["context"], {}, dict),
+            trade_config=_json_value(row["trade_config"], {}, dict),
+            snapshot=_json_value(row["snapshot"], {}, dict),
             tags=tags,
             notes=row["notes"] or "",
             created_at=row["created_at"] or "",

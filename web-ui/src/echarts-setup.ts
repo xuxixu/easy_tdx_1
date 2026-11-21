@@ -17,6 +17,7 @@ import {
 import { CanvasRenderer } from 'echarts/renderers'
 import { watch } from 'vue'
 
+import { klineColors } from './klineTheme'
 import { THEMES, currentTheme, withAlpha } from './theme'
 import type { ThemeDef } from './theme'
 
@@ -64,26 +65,35 @@ function echartsThemeOf(t: ThemeDef) {
   const v = t.vars
   return {
     backgroundColor: 'transparent',
-    textStyle: { color: v['--text-dim'] },
+    textStyle: { color: v['--text-muted'] ?? v['--text-dim'] },
     title: {
       textStyle: { color: v['--text'] },
       subtextStyle: { color: v['--text-muted'] },
     },
-    legend: { textStyle: { color: v['--text-muted'] } },
+    legend: {
+      top: 0,
+      itemWidth: 12,
+      itemHeight: 8,
+      itemGap: 12,
+      textStyle: { color: v['--text-muted'], fontSize: 11 },
+    },
     tooltip: {
       backgroundColor: withAlpha(v['--bg-elevated'], 0.96),
       borderColor: v['--border'],
+      borderWidth: 1,
+      padding: [8, 10],
+      extraCssText: 'box-shadow: 0 8px 24px rgba(0,0,0,.18); border-radius: 6px;',
       textStyle: { color: v['--text'] },
     },
     categoryAxis: {
       axisLine: { lineStyle: { color: v['--border'] } },
-      axisLabel: { color: v['--text-dim'] },
+      axisLabel: { color: v['--text-muted'], fontSize: 10 },
       splitLine: { show: false },
     },
     valueAxis: {
       axisLine: { lineStyle: { color: v['--border'] } },
-      axisLabel: { color: v['--text-dim'] },
-      splitLine: { lineStyle: { color: v['--border'] } },
+      axisLabel: { color: v['--text-muted'], fontSize: 10 },
+      splitLine: { lineStyle: { color: v['--border'], opacity: 0.65 } },
     },
   }
 }
@@ -95,6 +105,8 @@ for (const t of THEMES) echarts.registerTheme(echartsThemeName(t.id), echartsThe
 export const chartAxisColor = () => currentTheme.value.vars['--border']
 /** 热力图三段色（绿→中性→红）的中性档，跟随主题在深/浅底之间切换。 */
 export const chartHeatNeutral = () => currentTheme.value.vars['--heat-neutral']
+/** K 线专用主题色（文字比轴线亮一档，贴近雪球的信息层级）。 */
+export const chartKlineColors = klineColors
 
 /**
  * 主题切换后重画图表。

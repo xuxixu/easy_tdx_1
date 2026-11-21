@@ -17,6 +17,16 @@ from easy_tdx.web.errors import register_exception_handlers
 
 logger = logging.getLogger(__name__)
 
+_LOCAL_ORIGIN_RE = r"^https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$"
+
+
+def _configured_cors_origins() -> list[str]:
+    """显式 CORS 白名单（逗号分隔）；默认只允许本机网页。"""
+    raw = os.environ.get("EASY_TDX_CORS_ORIGINS", "").strip()
+    if not raw:
+        return []
+    return [item.strip().rstrip("/") for item in raw.split(",") if item.strip()]
+
 
 def _resolve_web_dist_dir() -> Path | None:
     """定位前端构建产物目录（Vite build 输出的 ``web-ui/dist``）。
@@ -233,6 +243,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         mac_client=mac_client,
         tdx_client=client,
         mac_ex_client=app.state.mac_ex_client,
+        mock_mode=mock_mode,
     )
 
     # --- 自定义策略类型装配（SQLite 定义 → 全局注册表，失败只记日志） ---
@@ -417,14 +428,15 @@ def _create_app(
     app.state.enable_ex = enable_ex
     app.state.mac_ex_client = None  # 美股协议栈，lifespan 里连接
 
-    # CORS：本服务定位本机自用（默认监听 127.0.0.1），UI 与 API 同源，
-    # 无需凭据（无 Cookie/无会话）。allow_origins=["*"] 与
-    # allow_credentials=True 是 CORS 规范禁止的组合——Starlette 在 credentials
-    # 场景下会退化为"回显请求 Origin"，等于对所有站点开放；而本应用根本不用
-    # 凭据，故显式关掉 credentials，保持通配 Origin 的合法语义。
+    # CORS：本服务定位本机自用，默认只允许 localhost / 127.0.0.1 / ::1。
+    # 不能通配 Origin：本 API 无鉴权且包含写操作，任意网页都能借浏览器读取
+    # 本地行情、改设置或触发任务。需要 LAN/远程前端时用
+    # EASY_TDX_CORS_ORIGINS 显式列白名单（逗号分隔）。
+    cors_origins = _configured_cors_origins()
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=cors_origins,
+        allow_origin_regex=None if cors_origins else _LOCAL_ORIGIN_RE,
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],

@@ -55,6 +55,7 @@ const DARK_VARS: Record<string, string> = {
       // 「自定义/用户产」标记用的紫系（与涨跌/警告语义区分开）
       '--tag-purple': '#b39ddb',
       '--tag-purple-soft': 'rgba(140, 110, 220, 0.18)',
+  '--shadow-sm': '0 2px 8px rgba(0, 0, 0, 0.45)',
 }
 
 export const THEMES: ThemeDef[] = [
@@ -93,6 +94,7 @@ export const THEMES: ThemeDef[] = [
       '--on-accent': '#ffffff',
       '--tag-purple': '#6b46c1',
       '--tag-purple-soft': 'rgba(107, 70, 193, 0.12)',
+      '--shadow-sm': '0 2px 8px rgba(15, 23, 42, 0.14)',
     },
   },
   {
@@ -123,6 +125,7 @@ export const THEMES: ThemeDef[] = [
       '--on-accent': '#221d16',
       '--tag-purple': '#c4a7e7',
       '--tag-purple-soft': 'rgba(196, 167, 231, 0.16)',
+      '--shadow-sm': '0 2px 8px rgba(0, 0, 0, 0.4)',
     },
   },
   {
@@ -153,6 +156,7 @@ export const THEMES: ThemeDef[] = [
       '--on-accent': '#ffffff',
       '--tag-purple': '#6b46c1',
       '--tag-purple-soft': 'rgba(107, 70, 193, 0.12)',
+      '--shadow-sm': '0 2px 8px rgba(90, 70, 40, 0.16)',
     },
   },
 ]

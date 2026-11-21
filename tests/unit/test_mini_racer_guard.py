@@ -35,7 +35,7 @@ def test_warmup_is_idempotent() -> None:
 def test_warmup_makes_concurrent_context_creation_safe() -> None:
     """预热后 8 线程并发各建实例不再触发 V8 全局初始化崩溃。
 
-    这是回归核心：未预热时本机（Python 3.15 + mini-racer 0.14.1）必现
+    这是回归核心：未预热时本机（Python 3.14 + mini-racer 0.14.1）必现
     ``FATAL:partition_address_space.cc`` 进程级崩溃。
     """
     assert warmup_mini_racer() is True

@@ -245,4 +245,26 @@ const firedDivergences = computed(() =>
   font-size: 10.5px;
   color: var(--text-dim);
 }
+
+@media (max-width: 900px) {
+  .rd-signals {
+    padding: 11px;
+  }
+  .rd-sig-row {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+  .rd-sig-pct {
+    order: 3;
+    margin-left: auto;
+  }
+  .rd-sig-metric {
+    order: 4;
+    flex-basis: 100%;
+    padding-left: 54px;
+    overflow: visible;
+    white-space: normal;
+    line-height: 1.45;
+  }
+}
 </style>

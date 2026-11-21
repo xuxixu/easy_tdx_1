@@ -40,6 +40,7 @@
   --tag-purple: #b39ddb; /* 「自定义/用户产」标记 */
   --tag-purple-soft: rgba(140, 110, 220, 0.18);
   --scheme: dark; /* 供 color-scheme 使用，JS 未执行时的原生控件配色 */
+  --shadow-sm: 0 2px 8px var(--shadow); /* 卡片轻投影：统一浮起层级 */
 
   /* ── 排版刻度 ──────────────────────────────────────────────────────────
      全站此前间距/字号散落成 2/5/6/7/8/10/12/14/16/18/20/24/28/32 等一堆值，
@@ -81,6 +82,36 @@ body,
     Roboto, Helvetica, Arial, sans-serif;
   font-size: 14px;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: var(--text);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-dim) 55%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-dim) 45%, transparent);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-muted) 70%, transparent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 /* 标题：全站此前没有任何 h1–h6 规则（22 个页面里也没有一处 scoped 定义），
@@ -126,6 +157,14 @@ button {
   border-radius: var(--radius);
   font-size: 13px;
   transition: all 0.15s;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
 }
 button:hover:not(:disabled) {
   border-color: var(--accent);
@@ -225,6 +264,11 @@ a {
   border-radius: var(--radius);
   padding: 12px 14px;
   overflow: auto;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.card:hover {
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--border));
 }
 .card h3 {
   font-size: 13px;
@@ -252,6 +296,9 @@ a {
   border-right: 1px solid var(--hairline);
   white-space: nowrap;
   background: color-mix(in srgb, var(--bg-elevated) 55%, transparent);
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 .qtable td {
   text-align: right;

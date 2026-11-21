@@ -61,7 +61,7 @@
 ## 三、Web 与实时推送（web/app.py + deps.py + gateway + streamer + hub + sqlite）
 
 ### 已核验（直接通读）
-- **CORS 姿态正确**：`allow_origins="*"` 但 `allow_credentials=False`，符合规范；README 已声明本机回环无鉴权定位，属有意设计。
+- **CORS 已收紧（2026-11-21 复审）**：默认只允许 `localhost` / `127.0.0.1` / `::1`；需要 LAN/远程前端时用 `EASY_TDX_CORS_ORIGINS` 显式列白名单。无鉴权本地 API 不应向任意网页开放 CORS。
 - **SPA 静态服务**：`_resolve_web_dist_dir()` 四级探测（环境变量→PyInstaller `_MEIPASS`→仓库 `web-ui/dist`→包内 `dist`）；`SPAStaticFiles` 404 时仅对非 `/api/*` 的 GET 回退 `index.html`，不会掩盖 API 路由错误。
 - **错误处理**：`TdxConnectionError→503`、`ValueError→400`、兜底 `Exception→500`。注意兜底处理器会把 `str(exc)` 暴露给客户端，本机回环可接受，若外扩会泄露内部细节。
 - **SSE（quote_streamer.py）**：单轮询循环 + 每连接独立队列（maxsize 2）扇出；后端满时 `get_nowait/put_nowait` 丢旧保新（快照型数据合适）；无订阅者时休眠不轮询；交易时段 8s、空闲 60s（mock 2s）；`CancelledError` 重抛，其余错误记日志后休眠退避——稳妥。

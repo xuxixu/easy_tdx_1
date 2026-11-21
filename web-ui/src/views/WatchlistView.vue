@@ -330,7 +330,12 @@ const addPlaceholder = computed(() =>
     <div v-if="listError" class="err">{{ listError }}</div>
 
     <div class="table-wrap">
-      <table class="qtable">
+      <div v-if="emptyHint" class="wl-empty">
+        <div class="wl-empty-mark">☆</div>
+        <div class="wl-empty-title">自选列表还是空的</div>
+        <div class="wl-empty-desc">{{ emptyHint }}</div>
+      </div>
+      <table v-else class="qtable">
         <thead>
           <tr>
             <th>名称</th>
@@ -349,15 +354,6 @@ const addPlaceholder = computed(() =>
           </tr>
         </thead>
         <tbody>
-          <tr v-if="emptyHint" class="empty-row">
-            <td colspan="15">
-              <div class="wl-empty">
-                <div class="wl-empty-mark">☆</div>
-                <div class="wl-empty-title">自选列表还是空的</div>
-                <div class="wl-empty-desc">{{ emptyHint }}</div>
-              </div>
-            </td>
-          </tr>
           <tr v-for="item in items" :key="item.symbol" class="data-row" @click="openItem(item)">
             <td>
               <div class="cell-name">{{ item.name || item.code }}</div>
@@ -418,6 +414,7 @@ const addPlaceholder = computed(() =>
 .add-row {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .code-input {
   width: 110px;
@@ -435,6 +432,8 @@ const addPlaceholder = computed(() =>
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
 }
 .data-row {
   cursor: pointer;
@@ -452,25 +451,23 @@ const addPlaceholder = computed(() =>
   font-size: 14px;
   font-weight: 700;
 }
-.empty-row td {
-  text-align: center;
-  color: var(--text-dim);
-  padding: 0;
-  font-size: 13px;
-}
 /* 空态：整页发白时给一个视觉锚点，而不是一行贴在表头下的灰字 */
 .wl-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  padding: 76px 20px 88px;
+  min-height: clamp(320px, 48vh, 560px);
+  padding: 56px 20px;
+  margin: auto;
+  width: 100%;
 }
 .wl-empty-mark {
   font-size: 38px;
   line-height: 1;
-  color: var(--text-dim);
-  opacity: 0.55;
+  color: var(--accent);
+  opacity: 0.5;
 }
 .wl-empty-title {
   font-size: 15px;
@@ -495,5 +492,14 @@ const addPlaceholder = computed(() =>
 }
 .dim {
   color: var(--text-dim);
+}
+
+@media (max-width: 900px) {
+  .code-input,
+  .name-input {
+    flex: 1;
+    width: auto;
+    min-width: 120px;
+  }
 }
 </style>

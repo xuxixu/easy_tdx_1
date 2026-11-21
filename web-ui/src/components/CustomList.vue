@@ -78,6 +78,12 @@ function onCancel() {
 }
 
 async function onValidate() {
+  if (!formText.value.trim()) {
+    validation.value = null
+    formError.value = '请输入公式后再验证'
+    clearPreview()
+    return
+  }
   validating.value = true
   formError.value = ''
   try {
@@ -547,7 +553,7 @@ async function onImportFile(ev: Event) {
       </div>
       <div v-if="formError" class="error-banner">⚠ {{ formError }}</div>
       <div class="actions">
-        <button class="btn-ghost" :disabled="validating" @click="onValidate">
+        <button class="btn-ghost" :disabled="validating || !formText.trim()" @click="onValidate">
           {{ validating ? '校验中…' : '验证语法' }}
         </button>
         <button class="btn-ghost" @click="onCancel">取消</button>

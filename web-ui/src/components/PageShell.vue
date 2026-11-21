@@ -91,4 +91,19 @@ defineProps<{
 .ps-body.ps-body-scroll {
   overflow-y: auto;
 }
+
+@media (max-width: 900px) {
+  .page-shell {
+    padding: var(--sp-3);
+  }
+  .ps-head {
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+  .ps-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}
 </style>
