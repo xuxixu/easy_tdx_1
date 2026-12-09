@@ -192,7 +192,7 @@ function toggle(name: string) {
 }
 .sub .rd-table th {
   font-size: 9px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.01em;
 }
 .sub-row > td {
   padding: 7px 8px;
@@ -246,7 +246,7 @@ function toggle(name: string) {
 .chip {
   margin-right: 4px;
   padding: 1px 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   font-size: 9.5px;
 }
 .chip-up {

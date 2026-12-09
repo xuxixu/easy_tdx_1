@@ -704,3 +704,72 @@ def sync_all(vipdoc: str | None) -> None:
         f"失败 {failed} | 共写入 {total_written} 条"
     )
     click.echo(summary)
+
+
+@offline.command("seed-vipdoc")
+@click.option(
+    "--vipdoc",
+    "vipdoc",
+    default=None,
+    help="目标 vipdoc 目录（默认 <配置目录>/vipdoc，如 ~/.easy_tdx/vipdoc）",
+)
+@click.option("--market", "markets", default="sh,sz", help="要落盘的交易所，逗号分隔（sh,sz）")
+@click.option("--count", default=800, type=int, show_default=True, help="每只取多少根日线（<=800）")
+@click.option("--workers", default=8, type=int, show_default=True, help="并发线程数")
+@click.option("--force", is_flag=True, help="已存在的 .day 也重写（默认增量跳过）")
+@click.option("--limit", "max_symbols", default=0, type=int, help="最多处理多少只（0=全部，试跑用）")
+def seed_vipdoc_cmd(
+    vipdoc: str | None,
+    markets: str,
+    count: int,
+    workers: int,
+    force: bool,
+    max_symbols: int,
+) -> None:
+    """用行情协议生成 vipdoc 日线库（无需本地安装通达信）。
+
+    解决「没装通达信 → /market/strength 与涨停生态整片 503」：
+    行情协议本身能返回同样的日线，这里把它落成 .day 文件，
+    之后照常设置 vipdoc 路径即可使用离线功能。
+
+    示例：
+
+      easy-tdx offline seed-vipdoc --limit 10
+
+      easy-tdx offline seed-vipdoc --workers 8
+
+      easy-tdx offline seed-vipdoc --vipdoc C:\\new_jyplug\\vipdoc --force
+    """
+    import os
+
+    from ..offline.seeder import seed_vipdoc
+
+    if vipdoc is None:
+        base = Path(os.environ.get("EASY_TDX_CONFIG_DIR", str(Path.home() / ".easy_tdx")))
+        vipdoc = str(base / "vipdoc")
+
+    exs = tuple(x.strip().lower() for x in markets.split(",") if x.strip())
+    click.echo(f"[*] 目标目录: {vipdoc}")
+    click.echo(f"[*] 交易所: {','.join(exs)} | 每只 {count} 根 | {workers} 线程")
+
+    def _progress(done: int, total: int, code: str) -> None:
+        if done % 500 == 0 or done == total:
+            click.echo(f"    {done}/{total}  {code}")
+
+    stats = seed_vipdoc(
+        vipdoc,
+        markets=exs,
+        count=count,
+        workers=workers,
+        force=force,
+        max_symbols=max_symbols,
+        progress=_progress,
+    )
+    click.echo(
+        f"[+] 完成：写入 {stats['written']} 只，跳过 {stats['skipped']} 只，"
+        f"失败 {stats['failed']} 只，耗时 {stats['seconds']}s"
+    )
+    if stats["written"]:
+        click.echo("[+] 下一步：把该目录设为数据目录后即可使用强势股排名 / 涨停生态")
+        click.echo(f"    PUT /api/v1/settings/vipdoc  {{'path': '{vipdoc}'}}")
+

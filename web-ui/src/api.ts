@@ -15,6 +15,9 @@ import type {
   CcpmRankResponse,
   DataFrameResponse,
   FormulaValidateResponse,
+  FutuConfigUpdate,
+  FutuStatus,
+  FutuTestResult,
   HotspotCorrelationResp,
   HotspotResp,
   KlineOptionRequest,
@@ -1127,6 +1130,39 @@ export async function fetchVipdocSetting(): Promise<{ stored: string | null; res
   return (await resp.json()) as { stored: string | null; resolved: string | null }
 }
 
+/** vipdoc 日线库保鲜状态（收盘后自动增量刷新的最近结果）。 */
+export interface VipdocRefreshState {
+  enabled: boolean
+  running: boolean
+  last_run_at: number
+  last_expected: number
+  last_refreshed: number
+  last_up_to_date: number
+  last_failed: number
+  last_seconds: number
+  last_error: string
+  runs: number
+  failures: Array<{ code: string; reason: string }>
+}
+
+export interface VipdocRefreshStatus {
+  vipdoc: string | null
+  /** 当前应达到的最新交易日（YYYYMMDD） */
+  expected_date: number
+  /** 抽查样本（沪市蓝筹）文件里的最新日期 */
+  sample_latest_date: number | null
+  /** 数据是否已追平当前交易日 */
+  fresh: boolean
+  state: VipdocRefreshState | null
+}
+
+/** 读取 vipdoc 保鲜状态（数据新不新鲜、上次刷新补了多少只）。 */
+export async function fetchVipdocRefreshStatus(): Promise<VipdocRefreshStatus> {
+  const resp = await fetch(`${BASE}/settings/vipdoc/refresh`)
+  if (!resp.ok) await throwError(resp)
+  return (await resp.json()) as VipdocRefreshStatus
+}
+
 /** 保存/清除本地 vipdoc 路径设置（空串 = 恢复自动检测；服务端随之清空涨停缓存）。 */
 export async function saveVipdocSetting(path: string): Promise<{ stored: string; resolved: string | null }> {
   const resp = await fetch(`${BASE}/settings/vipdoc`, {
@@ -1297,6 +1333,33 @@ export async function removeServerHost(host: string): Promise<ServerHostListResp
   })
   if (!resp.ok) await throwError(resp)
   return (await resp.json()) as ServerHostListResponse
+}
+
+// ── 富途桌面端 WebAPI（港美股首选源） ────────────────────────────────────────
+
+/** 富途接入状态（AppKey 打码）。 */
+export async function fetchFutuStatus(): Promise<FutuStatus> {
+  const resp = await fetch(`${BASE}/futu/status`)
+  if (!resp.ok) await throwError(resp)
+  return (await resp.json()) as FutuStatus
+}
+
+/** 保存富途配置并热更新客户端。 */
+export async function saveFutuConfig(req: FutuConfigUpdate): Promise<FutuStatus> {
+  const resp = await fetch(`${BASE}/futu/config`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+  })
+  if (!resp.ok) await throwError(resp)
+  return (await resp.json()) as FutuStatus
+}
+
+/** 查询订阅额度，验证桌面端是否可达、AppKey 是否通过校验。 */
+export async function testFutu(): Promise<FutuTestResult> {
+  const resp = await fetch(`${BASE}/futu/test`, { method: 'POST' })
+  if (!resp.ok) await throwError(resp)
+  return (await resp.json()) as FutuTestResult
 }
 
 // ── 推送服务（买卖信号 key-only 推送） ───────────────────────────────────────

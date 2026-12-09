@@ -70,7 +70,7 @@ const gridStyle = computed(() => ({
   flex-direction: column;
   gap: 1px;
   padding: 7px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
   min-height: 58px;
   overflow: hidden;

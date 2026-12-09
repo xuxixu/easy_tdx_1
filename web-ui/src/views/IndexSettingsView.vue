@@ -201,22 +201,23 @@ for (const k of Object.keys(defaultIndexIndicators())) {
       指数代码按各自市场协议取行情：美股 DJI/IXIC/SPX/NDX 为真指数，港股 HSI/HSCEI/HSTECH 同理。
     </p>
 
-    <table class="idx-table">
-      <thead>
-        <tr>
-          <th>顺序</th>
-          <th>名称</th>
-          <th>代码</th>
-          <th>叠加指标</th>
-          <th>状态</th>
-          <th>操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-if="list().length === 0">
-          <td colspan="6" class="empty">该市场暂无指数，点「＋ 新增指数」添加。</td>
-        </tr>
-        <tr v-for="(it, i) in list()" :key="`${it.market}${it.code}`" :class="{ off: !it.enabled }">
+    <div class="table-wrap">
+      <table class="idx-table">
+        <thead>
+          <tr>
+            <th>顺序</th>
+            <th>名称</th>
+            <th>代码</th>
+            <th>叠加指标</th>
+            <th>状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-if="list().length === 0">
+            <td colspan="6" class="empty">该市场暂无指数，点「＋ 新增指数」添加。</td>
+          </tr>
+          <tr v-for="(it, i) in list()" :key="`${it.market}${it.code}`" :class="{ off: !it.enabled }">
           <td class="ord">
             <button class="mini" title="上移" :disabled="i === 0" @click="move(i, -1)">↑</button>
             <button class="mini" title="下移" :disabled="i === list().length - 1" @click="move(i, 1)">↓</button>
@@ -238,7 +239,8 @@ for (const k of Object.keys(defaultIndexIndicators())) {
           </td>
         </tr>
       </tbody>
-    </table>
+      </table>
+    </div>
 
     <!-- 新增 / 修改弹窗 -->
     <div v-if="formOpen" class="modal-mask" @click.self="formOpen = false">
@@ -357,7 +359,7 @@ for (const k of Object.keys(defaultIndexIndicators())) {
 .cnt {
   font-size: 11px;
   padding: 1px 6px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--border);
   color: var(--text-dim);
 }
@@ -419,22 +421,22 @@ for (const k of Object.keys(defaultIndexIndicators())) {
   font-size: 11px;
   padding: 1px 7px;
   margin-right: 4px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent);
 }
 .status {
   padding: 2px 10px;
   font-size: 11px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   cursor: pointer;
   border: 1px solid var(--border);
   background: transparent;
   color: var(--text-dim);
 }
 .status.on {
-  border-color: var(--green, var(--down));
-  color: var(--green, var(--down));
+  border-color: var(--down);
+  color: var(--down);
   background: color-mix(in srgb, var(--down) 10%, transparent);
 }
 .ops {
@@ -477,7 +479,7 @@ for (const k of Object.keys(defaultIndexIndicators())) {
 .modal {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   padding: 18px 20px;
   width: 420px;
   max-width: calc(100vw - 32px);
@@ -516,6 +518,8 @@ for (const k of Object.keys(defaultIndexIndicators())) {
   width: 100%;
   padding: 6px 8px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
@@ -567,5 +571,25 @@ for (const k of Object.keys(defaultIndexIndicators())) {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .market-tabs {
+    overflow-x: auto;
+  }
+  .idx-table {
+    min-width: 640px;
+  }
+}
+
+@media (max-width: 640px) {
+  .market-tabs button {
+    padding: 8px 10px;
+    font-size: var(--fs-sm);
+  }
+  .modal {
+    width: calc(100vw - 24px);
+    padding: 16px;
+  }
 }
 </style>

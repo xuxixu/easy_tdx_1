@@ -142,7 +142,7 @@ const expLabel = computed(() => {
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.01em;
   color: var(--accent);
 }
 .conclusion-text {
@@ -183,5 +183,19 @@ const expLabel = computed(() => {
 }
 .tone-bear {
   color: var(--down);
+}
+
+@media (max-width: 640px) {
+  .chain-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .conclusion {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .tool-item {
+    display: flex;
+    flex-wrap: wrap;
+  }
 }
 </style>

@@ -375,11 +375,17 @@ def run_scan(
     buy_count = sum(1 for r in rows if any(s["direction"] == "BUY" for s in r["recent_signals"]))
     sell_count = sum(1 for r in rows if any(s["direction"] == "SELL" for s in r["recent_signals"]))
     error_count = sum(1 for r in rows if r["error"])
+    # 数据截止日 = 各行实际取到的最新 bar 日期。扫描结论只对这段行情成立，
+    # 页面要把日期亮出来，否则「今天有哪些信号」会被误读成「最新行情」的结论。
+    # 前端约定见 docs/web-data-window.md。
+    dates = [str(r["last_bar_date"]) for r in rows if r.get("last_bar_date")]
+    data_date = max(dates) if dates else None
     return {
         "rows": rows,
         "total": len(rows),
         "buy_count": buy_count,
         "sell_count": sell_count,
         "error_count": error_count,
+        "data_date": data_date[:10] if data_date else None,
         "elapsed": round(time.time() - t0, 2),
     }

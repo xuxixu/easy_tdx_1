@@ -204,7 +204,7 @@ function consOf(r: CrowdingRow): ConsRow[] {
   justify-content: space-between;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .top-main {
@@ -252,7 +252,7 @@ function consOf(r: CrowdingRow): ConsRow[] {
 }
 .cw .rd-table th {
   font-size: 9px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.01em;
 }
 .cw-row > td {
   padding: 7px 8px;
@@ -315,7 +315,7 @@ function consOf(r: CrowdingRow): ConsRow[] {
 .chip {
   margin-right: 4px;
   padding: 1px 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--rd-up-dim);
   font-size: 9.5px;
   color: var(--up);

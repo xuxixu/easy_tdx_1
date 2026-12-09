@@ -8,7 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from easy_tdx.web.convert import market_from_str
 from easy_tdx.web.deps import get_client, get_gateway
@@ -68,12 +68,45 @@ async def security_list(
 
 @router.get("/security/list-all", response_model=DataFrameResponse)
 async def security_list_all(
-    pages: int = Query(1, ge=1, description="拉取页数（每个市场每页1000条）"),
+    pages: int = Query(
+        0,
+        ge=0,
+        description="拉取页数（每个市场每页 1000 条）；0 = 全部（默认，结果会写入缓存）",
+    ),
+    market: str = Query(
+        "ALL",
+        pattern="^(ALL|SH|SZ)$",
+        description="只返回该市场的 A 股（ALL = 沪深合并，默认）",
+    ),
+    offset: int = Query(0, ge=0, description="从合并结果的第几条开始返回（窗口化，默认 0）"),
+    limit: int | None = Query(
+        None, ge=1, le=5000, description="最多返回多少条（默认全部；供大列表分批加载）"
+    ),
     client: Any = Depends(get_client),
 ) -> DataFrameResponse:
-    """获取沪深 A 股完整列表。"""
-    df = await client.get_security_list_all(pages=pages)
-    return _df_response(df)
+    """获取沪深 A 股列表（可按市场/窗口切片）。
+
+    默认（``pages=0``）走「全部」分支：取满后写入缓存，后续请求命中缓存。
+    此前默认是 1 页且下游只认 ``"all"`` 字符串，导致这个接口**从未写进缓存**，
+    每次调用都要现场翻页。传 ≥1 的整数仍表示「每个市场只取前 N 页、不缓存」。
+
+    窗口化（``market`` / ``offset`` / ``limit``）在**取回完整列表之后**切片，
+    因此不会破坏缓存语义（默认调用永远拿全量并落盘）；前端大列表可以按
+    ``offset`` 递增翻页，不必一次吃下近 1 MB 的响应。``market`` 过滤也走缓存，
+    不额外增加网络请求。
+    """
+    df = await client.get_security_list_all(pages=pages if pages >= 1 else "all")
+    if df is None or len(df) == 0:
+        return _df_response(df)
+
+    if market != "ALL" and "market" in df.columns:
+        # 缓存里的 market 列是数值枚举（SH=1 / SZ=0），这里按枚举值过滤
+        df = df[df["market"] == market_from_str(market)]
+
+    start = offset
+    stop = None if limit is None else offset + limit
+    window = df.iloc[start:stop]
+    return _df_response(window)
 
 
 @router.post("/quotes", response_model=DataFrameResponse)
@@ -96,20 +129,36 @@ async def security_quotes(
         token = normalize_market(s.market)
         grouped.setdefault(token, []).append(s.code)
 
-    frames: list[pd.DataFrame] = []
-    for token, codes in grouped.items():
+    async def _one_market(token: str, codes: list[str]) -> Any:
         if is_ex(token):
             if gateway is None:
                 raise HTTPException(
                     status_code=503,
                     detail=f"{token} 行情网关未初始化（扩展市场协议栈 7727 不可用）",
                 )
-            frames.append(await gateway.quotes(token, codes))
-        else:
-            m = market_from_str(token)
-            frames.append(await client.get_security_quotes([(m, c) for c in codes]))
+            return await gateway.quotes(token, codes)
+        m = market_from_str(token)
+        return await client.get_security_quotes([(m, c) for c in codes])
+
+    # 各市场并行取数：互不阻塞（港美股各自可能回落快照），混批耗时取 max 而非 sum；
+    # 单个市场失败不影响其它市场已拿到的报价（此前串行 + 整体抛错，一个慢市场拖垮整批）。
+    results = await asyncio.gather(
+        *(_one_market(t, c) for t, c in grouped.items()), return_exceptions=True
+    )
+    frames: list[pd.DataFrame] = []
+    errors: list[Exception] = []
+    for r in results:
+        if isinstance(r, Exception):
+            errors.append(r)
+        elif r is not None and len(r):
+            frames.append(r)
 
     if not frames:
+        if errors:
+            first = errors[0]
+            if isinstance(first, HTTPException):
+                raise first
+            raise HTTPException(status_code=502, detail=f"行情取数失败：{first}")
         return _df_response(pd.DataFrame())
     combined = frames[0] if len(frames) == 1 else pd.concat(frames, ignore_index=True)
     return _df_response(combined)
@@ -154,6 +203,34 @@ def _effective_vipdoc(explicit: str | None) -> str | None:
     from easy_tdx.web.app_settings_store import get_app_settings_store
 
     return get_app_settings_store().get(_VIPDOC_KEY)
+
+
+@router.get("/settings/vipdoc/refresh")
+async def get_vipdoc_refresh_status(request: Request) -> dict[str, Any]:
+    """查看 vipdoc 日线库的保鲜状态（最近一次增量刷新结果 + 当前最新日期）。"""
+    refresher = getattr(getattr(request.app.state, "vipdoc_refresher", None), "status", None)
+    refresher_state = refresher() if callable(refresher) else None
+    effective = _effective_vipdoc(None)
+    expected = 0
+    latest = None
+    try:
+        from easy_tdx.offline.seeder import _expected_trade_date, _last_bar_date
+        from easy_tdx.offline.paths import resolve_vipdoc
+
+        expected = _expected_trade_date()
+        if effective:
+            base = resolve_vipdoc(effective)
+            # 抽查沪市一只蓝筹作为「数据新鲜度」的代表
+            latest = _last_bar_date(base / "sh" / "lday" / "sh600519.day")
+    except Exception:  # noqa: BLE001 — 状态接口永远返回，不因缺数据而 500
+        pass
+    return {
+        "vipdoc": effective,
+        "expected_date": expected,
+        "sample_latest_date": latest,
+        "fresh": bool(latest and expected and latest >= expected),
+        "state": refresher_state,
+    }
 
 
 @router.get("/settings/vipdoc")
@@ -366,6 +443,7 @@ async def market_strength(
     min_listed_days: int = Query(65, ge=30, description="最小上市天数"),
     min_amount: float = Query(0.0, ge=0, description="最近 5 日日均成交额下限（元）"),
     vipdoc: str | None = Query(None, description="离线数据目录（默认自动检测）"),
+    client: Any = Depends(get_client),
 ) -> DataFrameResponse:
     """全市场强势股排名（基于本地通达信 .day 日线文件）。
 
@@ -376,13 +454,19 @@ async def market_strength(
     - **balanced**: 三周期均衡 + 波动率调整
 
     注意：需要本地 vipdoc 数据，扫描 ~5000 只约 30-60 秒。
+    vipdoc 解析顺序：显式查询参数 > 已保存设置（PUT /settings/vipdoc）> 自动检测。
+    没有通达信客户端时，可先用 easy-tdx offline seed-vipdoc 从行情协议生成本地库。
     """
     import asyncio
 
     from easy_tdx.screen.strength import StrengthRanker
 
+    # 与涨停生态同口径：显式参数 > 已存设置（PUT /settings/vipdoc）> 自动检测。
+    # 此前只认显式参数，导致「设置里配好了 vipdoc，强度排名却仍报未安装通达信」。
+    effective_vipdoc = _effective_vipdoc(vipdoc)
+
     ranker = StrengthRanker(
-        vipdoc_path=vipdoc,
+        vipdoc_path=effective_vipdoc,
         preset=preset,
         w5=w5,
         w20=w20,
@@ -398,12 +482,22 @@ async def market_strength(
     loop = asyncio.get_running_loop()
     results = await loop.run_in_executor(None, lambda: ranker.rank(universe=universe, top_n=top_n))
 
+    # 补全股票名称：离线 .day 文件名里没有名字，而列表接口（走缓存）能廉价提供，
+    # 免得调用方拿到一串只有代码的排名还要自己去查名。
+    name_map: dict[str, str] = {}
+    try:
+        adf = await client.get_security_list_all(pages="all")
+        if adf is not None and len(adf) and "name" in adf.columns:
+            name_map = dict(zip(adf["code"].astype(str), adf["name"].astype(str)))
+    except Exception:  # noqa: BLE001 — 名称只是锦上添花，取不到不影响排名
+        name_map = {}
+
     records = [
         {
             "rank": r.rank,
             "code": r.code,
             "market": r.market,
-            "name": r.name,
+            "name": r.name or name_map.get(r.code, ""),
             "last_close": r.last_close,
             "last_date": r.last_date,
             "ret_5": r.ret_5,

@@ -86,7 +86,7 @@ const firedDivergences = computed(() =>
         v-if="firedDivergences.length"
         class="rd-signals-alert"
       >
-        ⚡ 分化警报×{{ firedDivergences.length }}：{{
+        分化警报×{{ firedDivergences.length }}：{{
           firedDivergences.map((r) => r.name.split(' vs ')[0]).join(' / ')
         }}
       </span>
@@ -163,7 +163,7 @@ const firedDivergences = computed(() =>
 }
 .rd-signals-alert {
   padding: 1px 6px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--rd-amber-dim);
   font-family: var(--font-mono);
   font-size: 9.5px;
@@ -184,7 +184,7 @@ const firedDivergences = computed(() =>
   margin-bottom: 6px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
 }
 .rd-signals-list {
   display: flex;
@@ -197,7 +197,7 @@ const firedDivergences = computed(() =>
   gap: 8px;
   padding: 5px 10px;
   border: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--bg) 40%, transparent);
 }
 .rd-sig-ticker {
@@ -211,7 +211,7 @@ const firedDivergences = computed(() =>
 .rd-sig-badge {
   flex-shrink: 0;
   padding: 1px 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--rd-up-dim);
   font-family: var(--font-mono);
   font-size: 9px;

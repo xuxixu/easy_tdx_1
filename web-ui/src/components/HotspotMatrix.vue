@@ -146,6 +146,8 @@ function rowTitle(row: HotspotRow): string {
   top: 0;
   z-index: 2;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   padding: 6px 4px;
   color: var(--text-dim);
   font-weight: 500;
@@ -157,6 +159,8 @@ function rowTitle(row: HotspotRow): string {
   left: 0;
   z-index: 1;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
 .hs-table thead .sticky-name {
   z-index: 3;
@@ -233,7 +237,7 @@ function rowTitle(row: HotspotRow): string {
   font-size: 9px;
   background: var(--accent);
   color: var(--on-accent);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding: 0 2px;
 }
 /* 行尾汇总列 */

@@ -368,7 +368,7 @@ function openBoard(r: BoardOverviewRow) {
 .board-view {
   height: 100%;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -527,6 +527,37 @@ function openBoard(r: BoardOverviewRow) {
 @media (max-width: 1280px) {
   .content {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 900px) {
+  .board-view {
+    padding: 14px;
+  }
+  .view-head {
+    flex-wrap: wrap;
+  }
+  .view-head h2 {
+    font-size: 18px;
+  }
+  .search {
+    width: 100%;
+  }
+  .board-table {
+    min-width: 720px;
+  }
+}
+
+@media (max-width: 640px) {
+  .board-view {
+    padding: 12px;
+    gap: 10px;
+  }
+  .toolbar {
+    gap: 6px;
+  }
+  .tb-spacer {
+    display: none;
   }
 }
 </style>

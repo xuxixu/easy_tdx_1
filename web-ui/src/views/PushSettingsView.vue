@@ -224,8 +224,10 @@ async function test() {
 .config-panel {
   width: 380px;
   flex-shrink: 0;
-  padding: 20px;
+  padding: 22px 18px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border-right: 1px solid var(--border);
   overflow-y: auto;
 }
@@ -259,6 +261,8 @@ async function test() {
   flex: 1;
   padding: 5px 8px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
@@ -282,8 +286,8 @@ async function test() {
   cursor: pointer;
 }
 .btn-mini-del:hover {
-  border-color: var(--red, var(--up));
-  color: var(--red, var(--up));
+  border-color: var(--up);
+  color: var(--up);
 }
 .field {
   display: block;
@@ -299,6 +303,8 @@ async function test() {
   width: 100%;
   padding: 6px 8px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
@@ -355,7 +361,7 @@ async function test() {
 .message {
   margin-top: 12px;
   padding: 8px 12px;
-  background: var(--accent-bg, color-mix(in srgb, var(--accent) 10%, transparent));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   border-radius: var(--radius);
   font-size: 12px;
   color: var(--accent);
@@ -367,12 +373,12 @@ async function test() {
   background: color-mix(in srgb, var(--up) 8%, transparent);
   border-radius: var(--radius);
   font-size: 12px;
-  color: var(--red, var(--up));
+  color: var(--up);
   word-break: break-all;
 }
 .test-result.ok {
   background: color-mix(in srgb, var(--down) 12%, transparent);
-  color: var(--green, var(--down));
+  color: var(--down);
 }
 .error-banner {
   margin-top: 12px;
@@ -380,7 +386,7 @@ async function test() {
   background: color-mix(in srgb, var(--up) 10%, transparent);
   border-radius: var(--radius);
   font-size: 12px;
-  color: var(--red, var(--up));
+  color: var(--up);
 }
 .warn-banner {
   margin-top: 12px;
@@ -393,7 +399,7 @@ async function test() {
 .info-panel {
   flex: 1;
   overflow: auto;
-  padding: 20px;
+  padding: 22px 18px;
 }
 .info-panel h3 {
   font-size: 14px;

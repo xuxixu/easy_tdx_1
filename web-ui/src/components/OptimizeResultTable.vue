@@ -67,6 +67,8 @@ function num(v: number | null, d = 2): string {
   position: sticky;
   top: 0;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
 .num {
   text-align: right;

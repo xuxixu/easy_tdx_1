@@ -65,6 +65,14 @@ class TestEnvOverride:
 
 
 class TestConfigReadWrite:
+    def test_save_uses_private_temp_and_leaves_no_residue(self, isolated_config: Path) -> None:
+        """写入用唯一临时文件并原子替换，失败残留不能留在目录里。"""
+        cfg._save({"best_host": "1.1.1.1"})
+        assert json.loads((isolated_config / "config.json").read_text("utf-8")) == {
+            "best_host": "1.1.1.1"
+        }
+        assert [p.name for p in isolated_config.iterdir()] == ["config.json"]
+
     def test_no_config_file_uses_fallback(self, isolated_config: Path) -> None:
         # 无 config.json 时返回内嵌默认值
         assert cfg.get_best_host() == cfg._FALLBACK_HOSTS[0]

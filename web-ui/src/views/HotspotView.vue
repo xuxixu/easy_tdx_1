@@ -360,7 +360,7 @@ function openBoard(r: HotspotRow) {
 .hotspot-view {
   height: 100%;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -389,7 +389,7 @@ function openBoard(r: HotspotRow) {
   font-size: 11px;
   color: var(--up);
   border: 1px solid var(--up);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   padding: 0 6px;
 }
 .toolbar {
@@ -492,13 +492,13 @@ function openBoard(r: HotspotRow) {
 .build-bar {
   height: 8px;
   background: var(--bg-elevated);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .build-fill {
   height: 100%;
   background: var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   transition: width 0.4s ease;
 }
 .build-hint {
@@ -531,7 +531,7 @@ function openBoard(r: HotspotRow) {
   display: inline-block;
   width: 12px;
   height: 12px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   margin: 0 1px;
   vertical-align: -2px;
 }
@@ -564,5 +564,50 @@ function openBoard(r: HotspotRow) {
 }
 .matrix-card :deep(.matrix-wrap) {
   max-height: calc(100vh - 380px);
+}
+
+@media (max-width: 900px) {
+  .hotspot-view {
+    padding: 14px;
+  }
+  .view-head {
+    flex-wrap: wrap;
+  }
+  .view-head h2 {
+    font-size: 18px;
+  }
+  .matrix-card {
+    padding: 4px;
+  }
+  .matrix-card :deep(.matrix-wrap) {
+    max-height: calc(100dvh - 330px);
+  }
+}
+
+@media (max-width: 640px) {
+  .hotspot-view {
+    padding: 12px;
+    gap: 10px;
+  }
+  .toolbar {
+    gap: 6px;
+  }
+  .search {
+    width: 100%;
+  }
+  .tb-spacer {
+    display: none;
+  }
+  .session-toggle,
+  .refresh-ts {
+    font-size: var(--fs-2xs);
+  }
+  .legend {
+    font-size: var(--fs-2xs);
+    line-height: 1.8;
+  }
+  .matrix-card :deep(.matrix-wrap) {
+    max-height: 62dvh;
+  }
 }
 </style>

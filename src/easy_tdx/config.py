@@ -29,6 +29,7 @@
 import json
 import logging
 import os
+import tempfile
 import threading
 from collections.abc import Callable
 from datetime import datetime
@@ -144,6 +145,8 @@ _FALLBACK_MAC_EX_HOSTS: list[str] = [
 
 _FALLBACK_PORT = 7709
 _FALLBACK_TIMEOUT = 15.0
+#: 证券列表缓存默认存活秒数（1 天）。可由 EASY_TDX_SECURITY_LIST_TTL / config.json 覆盖。
+_SECURITY_LIST_TTL_DEFAULT = 86400.0
 
 #: 允许通过环境变量整体替换默认服务器池的数据文件名。
 _HOSTS_FILE_ENV = "EASY_TDX_HOSTS_FILE"
@@ -221,9 +224,19 @@ def _load() -> dict[str, Any]:
 
 def _save(data: dict[str, Any]) -> None:
     _CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = _CONFIG_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), "utf-8")
-    tmp.replace(_CONFIG_FILE)
+    # 每次写用独立临时文件：固定 config.tmp 在多进程/多实例同时保存时
+    # 会互相覆盖，Windows 上还常见 replace 目标被占用。
+    fd, tmp_name = tempfile.mkstemp(prefix=".config-", suffix=".tmp", dir=_CONFIG_DIR)
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(data, indent=2, ensure_ascii=False))
+            fh.flush()
+            os.fsync(fh.fileno())
+        tmp.replace(_CONFIG_FILE)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 # 保护「读-改-写」全过程的进程内锁。
@@ -364,6 +377,42 @@ def get_timeout() -> float:
         return float(env)
     cfg = _load()
     return cast(float, cfg.get("timeout", _FALLBACK_TIMEOUT))
+
+
+def get_security_list_cache_ttl() -> float:
+    """返回证券列表缓存的存活秒数（默认 1 天）。
+
+    优先级：环境变量 ``EASY_TDX_SECURITY_LIST_TTL`` > config.json 的
+    ``security_list_ttl`` > 默认 86400。设成 0 表示**禁用缓存**（每次都全量
+    重拉，用于排查「列表疑似过期」）。非正数/非法值一律回退默认，避免
+    写坏配置文件后出现「缓存永不过期」这种更糟的状态。
+    """
+    raw: str | float | None = os.environ.get("EASY_TDX_SECURITY_LIST_TTL")
+    if raw is None:
+        raw = cast(float | None, _load().get("security_list_ttl"))
+    if raw is None:
+        return _SECURITY_LIST_TTL_DEFAULT
+    try:
+        ttl = float(raw)
+    except (TypeError, ValueError):
+        logger.warning("security_list_ttl 非法（%r），回退默认 %.0fs", raw, _SECURITY_LIST_TTL_DEFAULT)
+        return _SECURITY_LIST_TTL_DEFAULT
+    if ttl < 0:
+        logger.warning("security_list_ttl 为负数（%r），回退默认 %.0fs", raw, _SECURITY_LIST_TTL_DEFAULT)
+        return _SECURITY_LIST_TTL_DEFAULT
+    return ttl
+
+
+def set_security_list_cache_ttl(seconds: float | None) -> None:
+    """把证券列表缓存存活秒数写进 config.json；传 None 表示删除该键（回到默认）。"""
+
+    def _mutate(cfg: dict[str, Any]) -> None:
+        if seconds is None:
+            cfg.pop("security_list_ttl", None)
+        else:
+            cfg["security_list_ttl"] = float(seconds)
+
+    _update(_mutate)
 
 
 # ---------------------------------------------------------------------------

@@ -236,9 +236,9 @@ async function onDelete(s: StrategySchema) {
     <template #actions>
       <input v-model="search" class="search mono" placeholder="搜索内置类型…" />
       <button class="ghost" :disabled="loading" @click="load">
-        {{ loading ? '刷新中…' : '↻ 刷新' }}
+        {{ loading ? '刷新中…' : '刷新' }}
       </button>
-      <button class="primary" @click="openCreate">＋ 新增自定义类型</button>
+      <button class="primary" @click="openCreate">新增自定义类型</button>
     </template>
 
     <div v-if="error" class="error-banner">⚠ {{ error }}</div>
@@ -246,7 +246,7 @@ async function onDelete(s: StrategySchema) {
     <!-- 自定义类型 -->
     <h3 class="section-title">自定义类型 <span class="dim count">{{ customTypes.length }}</span></h3>
     <div v-if="!loading && customTypes.length === 0" class="placeholder-sm">
-      还没有自定义类型，点右上角「＋ 新增」把常用参数存成可复用的类型
+      还没有自定义类型，点右上角「新增」把常用参数存成可复用的类型
       （如"双均线·短线版"基于双均线交叉，默认 fast=5/slow=20）。
     </div>
     <div v-else class="card-grid">
@@ -476,6 +476,8 @@ async function onDelete(s: StrategySchema) {
 }
 .card {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: var(--sp-3) var(--sp-4);
@@ -522,7 +524,7 @@ async function onDelete(s: StrategySchema) {
 .kind-badge {
   font-size: 11px;
   padding: 2px 7px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent);
   white-space: nowrap;
@@ -592,7 +594,7 @@ async function onDelete(s: StrategySchema) {
 .modal {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   padding: 18px 20px;
   width: 640px;
   max-width: calc(100vw - 32px);
@@ -678,6 +680,8 @@ async function onDelete(s: StrategySchema) {
   width: 100%;
   padding: 6px 8px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
@@ -695,5 +699,31 @@ async function onDelete(s: StrategySchema) {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .page-header {
+    flex-wrap: wrap;
+  }
+  .header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .search {
+    width: 100%;
+  }
+  .card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .modal {
+    width: calc(100vw - 24px);
+    padding: 16px;
+  }
+  .modal-actions {
+    flex-wrap: wrap;
+  }
 }
 </style>

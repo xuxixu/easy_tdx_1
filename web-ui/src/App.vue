@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 根组件：侧边栏终端外壳 + 路由出口。
-// 布局借鉴专业看盘终端（侧边栏分组导航 + 底部实时连接状态徽标）。
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+// 视觉：macOS 毛玻璃窗口——左侧栏与顶栏是半透明玻璃，内容区是「桌面」。
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { fetchMeta } from './api'
@@ -24,16 +24,29 @@ const showAshareNotice = computed(
     ASHARE_ONLY_ROUTES.has(route.name),
 )
 
+// 平板/手机端侧栏改为抽屉：默认隐藏，顶栏菜单按钮打开。
+const menuOpen = ref(false)
+function closeMenu() {
+  menuOpen.value = false
+}
+watch(() => route.fullPath, closeMenu)
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && menuOpen.value) closeMenu()
+}
+
 // 应用版本号（GET /meta），品牌区展示；取不到（旧后端/源码未装包）则不显示
 const appVersion = ref('')
 onMounted(async () => {
   quoteStore.connect()
   appVersion.value = (await fetchMeta()).version
+  window.addEventListener('keydown', onKeydown)
 })
 // 卸载时关闭全局 SSE：否则 App 被卸载（HMR / 微前端 / app.unmount）时
 // EventSource 与内部重连定时器都不回收，永久占一条连接。
 onBeforeUnmount(() => {
   quoteStore.close()
+  window.removeEventListener('keydown', onKeydown)
 })
 
 const sseLabel: Record<string, string> = {
@@ -46,17 +59,16 @@ const sseLabel: Record<string, string> = {
 
 <template>
   <div class="app">
-    <MarketTopbar />
+    <MarketTopbar :menu-open="menuOpen" @toggle-menu="menuOpen = !menuOpen" />
     <div class="app-row">
-      <aside class="sidebar">
+      <div v-if="menuOpen" class="sidebar-mask" @click="closeMenu" />
+      <aside id="app-sidebar" class="sidebar" :class="{ open: menuOpen }">
         <div class="brand">
           <span class="brand-name">easy-tdx</span>
-          <span class="brand-sub">
-            行情终端
-            <span v-if="appVersion" class="brand-ver">v{{ appVersion }}</span>
-          </span>
+          <span class="brand-sub">行情终端</span>
+          <span v-if="appVersion" class="brand-ver">v{{ appVersion }}</span>
         </div>
-        <nav class="side-nav">
+        <nav class="side-nav" aria-label="主导航" @click="closeMenu">
           <div class="nav-group">行情</div>
           <RouterLink to="/" exact-active-class="active">市场看板</RouterLink>
           <RouterLink to="/industries" active-class="active">行业总览</RouterLink>
@@ -120,6 +132,9 @@ const sseLabel: Record<string, string> = {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
+  /* 内容区就是「桌面」：玻璃浮在它上面 */
+  background: var(--desktop);
 }
 .app-row {
   flex: 1;
@@ -129,93 +144,111 @@ const sseLabel: Record<string, string> = {
 }
 .global-disclaimer {
   flex-shrink: 0;
-  padding: 5px 16px;
-  background: var(--bg-panel);
-  border-top: 1px solid var(--border);
-  font-size: 10.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 3px 16px;
+  background: color-mix(in srgb, var(--bg-panel) 62%, transparent);
+  border-top: 1px solid var(--hairline);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
   color: var(--text-dim);
   text-align: center;
-  letter-spacing: 0.2px;
 }
+
+/* 侧栏：三层里最暗的一层（macOS 侧边栏压暗 + 玻璃） */
 .sidebar {
-  width: 186px;
+  width: 204px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-panel);
-  border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-panel) 76%, var(--desktop));
+  border-right: 1px solid var(--hairline);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
 .brand {
-  padding: 16px 18px 14px;
-  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 18px 16px 12px;
 }
+/* 品牌字用衬线：这是全站唯一的衬线位，别处保持 sans */
 .brand-name {
-  font-size: 15px;
+  font-family: var(--font-serif);
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: 0.4px;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 .brand-sub {
-  display: block;
-  margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-dim);
-  letter-spacing: 0.2px;
 }
-/* 版本号做成小标签：原先是一串灰色小字，和信息栏混在一起分不出主次 */
 .brand-ver {
-  margin-left: 5px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  font-size: 9.5px;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--fs-2xs);
   font-variant-numeric: tabular-nums;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
 }
 .side-nav {
   flex: 1;
   overflow-y: auto;
-  /* 左右留 8px：选中项做成圆角块（而非通栏），视觉上更像现代终端侧栏 */
-  padding: 4px 8px 16px;
+  padding: 0 10px 16px;
 }
 .nav-group {
-  padding: 16px 10px 6px;
-  font-size: 10.5px;
-  font-weight: 600;
+  padding: 14px 8px 5px;
+  font-size: var(--fs-2xs);
+  font-weight: 590;
   color: var(--text-dim);
-  letter-spacing: 1.2px;
+  letter-spacing: 0.06em;
 }
-/* 分组之间加一条极淡分隔线：5 个分组连着排时不容易看清边界 */
+.nav-group:first-child {
+  padding-top: 8px;
+}
 .nav-group:not(:first-child) {
-  margin-top: 6px;
+  margin-top: 4px;
   border-top: 1px solid var(--hairline);
 }
 .side-nav a {
-  display: block;
-  padding: 7.5px 10px;
-  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-xs);
   color: var(--text-muted);
   text-decoration: none;
-  font-size: 13px;
+  font-size: 12.5px;
   transition:
-    background 0.14s ease,
-    color 0.14s ease;
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
 }
 .side-nav a:hover {
   color: var(--text);
-  background: var(--bg-elevated);
+  background: var(--bg-hover);
+  text-decoration: none;
 }
+/* 选中项：macOS 侧栏的实心强调块 */
 .side-nav a.active {
-  /* 淡色底 + accent 文字：比「通栏 + 左侧竖条」更收敛，长列表里不抢注意力 */
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 13%, transparent);
-  font-weight: 500;
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 590;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .nav-disabled {
-  display: block;
-  padding: 7.5px 10px;
-  border-radius: 6px;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-xs);
+  font-size: 12.5px;
   color: var(--text-dim);
   opacity: 0.42;
   cursor: not-allowed;
@@ -224,27 +257,27 @@ const sseLabel: Record<string, string> = {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--border);
-  font-size: 11px;
+  height: 34px;
+  padding: 0 14px;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--fs-xs);
   color: var(--text-dim);
 }
 .dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--text-dim);
 }
 .dot.open {
-  background: var(--up);
-  box-shadow: 0 0 4px var(--up);
+  background: var(--down);
 }
-.dot.connecting {
-  background: var(--warn);
-}
-/* 退避重连中：与「连接中」区分开（呼吸动画），否则用户只看到「离线」 */
+.dot.connecting,
 .dot.retrying {
   background: var(--warn);
+}
+/* 退避重连中用呼吸动画区分「连接中」；纯功能性提示，不抢内容注意力 */
+.dot.retrying {
   animation: sse-pulse 1.4s ease-in-out infinite;
 }
 @keyframes sse-pulse {
@@ -258,10 +291,11 @@ const sseLabel: Record<string, string> = {
 }
 .sse-ts {
   margin-left: auto;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .sse-n {
   color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
 }
 .app-main {
   flex: 1;
@@ -276,60 +310,64 @@ const sseLabel: Record<string, string> = {
 }
 .ashare-notice {
   flex-shrink: 0;
-  margin: 10px 16px 0;
+  margin: 12px 20px 0;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--warn);
   background: var(--warn-soft);
   border: 1px solid var(--warn-line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+.sidebar-mask {
+  position: fixed;
+  inset: 48px 0 0;
+  z-index: 1190;
+  background: var(--overlay);
 }
 
-@media (max-width: 1180px) {
+/* 平板及以下：侧栏变抽屉，从左侧滑出，顶栏菜单按钮控制 */
+@media (max-width: 1024px) {
   .sidebar {
-    width: 168px;
+    position: fixed;
+    top: 48px;
+    bottom: 0;
+    left: 0;
+    z-index: 1200;
+    width: 252px;
+    transform: translateX(-100%);
+    transition: transform 0.24s var(--ease);
+    box-shadow: var(--shadow);
+  }
+  .sidebar.open {
+    transform: translateX(0);
   }
   .brand {
-    padding: 14px 14px 12px;
-  }
-  .side-nav {
-    padding-left: 6px;
-    padding-right: 6px;
-  }
-}
-
-@media (max-width: 900px) {
-  .sidebar {
-    width: 154px;
-  }
-  .brand-name {
-    font-size: 14px;
+    padding: 16px 14px 10px;
   }
   .side-nav a,
   .nav-disabled {
-    padding: 7px 9px;
-    font-size: 12.5px;
+    height: 30px;
+    font-size: var(--fs-base);
   }
-  .nav-group {
-    padding: 12px 8px 5px;
+  .ashare-notice {
+    margin: 10px 16px 0;
   }
 }
 
 @media (max-width: 760px) {
-  .sidebar {
-    width: 146px;
-  }
-  .brand {
-    padding: 12px 12px 10px;
+  .global-disclaimer {
+    min-height: 0;
+    padding: 4px 10px;
+    font-size: var(--fs-2xs);
   }
   .brand-sub,
   .brand-ver {
     display: none;
   }
-  .global-disclaimer {
-    padding: 4px 8px;
-    font-size: 9px;
-    line-height: 1.4;
+  .sidebar {
+    width: min(280px, 86vw);
   }
 }
 </style>

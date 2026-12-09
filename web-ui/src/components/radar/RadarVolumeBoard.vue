@@ -101,7 +101,7 @@ const rows = computed<Row[]>(() => {
 }
 .vol .rd-table th {
   font-size: 9.5px;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.01em;
 }
 .vol .rd-table td {
   padding: 5px 10px;

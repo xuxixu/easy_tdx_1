@@ -11,7 +11,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-const THEME_BTN = 'button[aria-label="切换主题"]'
+const THEME_BTN = 'button[aria-label="打开主题设置"]'
 const ERROR_BTN = 'button[aria-label="查看全局异常"]'
 
 /** 挂 initScript 清掉持久化痕迹（须在 goto 之前调用）。
@@ -38,20 +38,20 @@ test('主题弹窗切换后立即生效并持久化', async ({ page }) => {
   await page.locator(THEME_BTN).click()
   const modal = page.locator('.modal-overlay')
   await expect(modal).toBeVisible()
-  await expect(modal.locator('.theme-card')).toHaveCount(4)
+  await expect(modal.locator('.theme-card')).toHaveCount(2)
 
-  // 点「晴昼」应立刻切到浅色变量（token 写到 <html> 的 inline style 上）
-  await modal.locator('.theme-card', { hasText: '晴昼' }).click()
+  // 点「浅色毛玻璃」应立刻切到浅色变量（token 写到 <html> 的 inline style 上）
+  await modal.locator('.theme-card', { hasText: '浅色毛玻璃' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(244, 246, 250)')
+  await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(238, 240, 244)')
 
   // 反向切回深色：走的是图表 dispose 后按新主题重建的同一路径
-  await modal.locator('.theme-card', { hasText: '深空' }).click()
+  await modal.locator('.theme-card', { hasText: '暗色毛玻璃' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await expect(modal.locator('.theme-card.active')).toContainText('深空')
+  await expect(modal.locator('.theme-card.active')).toContainText('暗色毛玻璃')
 
   // 最后停在浅色，刷新后应仍沿用（localStorage 持久化）
-  await modal.locator('.theme-card', { hasText: '晴昼' }).click()
+  await modal.locator('.theme-card', { hasText: '浅色毛玻璃' }).click()
   await modal.getByRole('button', { name: '完成' }).click()
   await expect(modal).toBeHidden()
 
@@ -72,7 +72,7 @@ test('弹窗打开期间顶栏的主题与异常入口仍可点击', async ({ pa
   await page.locator(THEME_BTN).click()
   const themeModal = page.locator('.modal-overlay')
   await expect(themeModal).toBeVisible()
-  await themeModal.locator('.theme-card', { hasText: '晴昼' }).click()
+  await themeModal.locator('.theme-card', { hasText: '浅色毛玻璃' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await themeModal.getByRole('button', { name: '完成' }).click()
 
@@ -141,3 +141,22 @@ test('全局异常捕获三类来源并支持复制与清空', async ({ page, co
   await modal.getByRole('button', { name: '清空' }).click()
   await expect(modal.locator('.empty')).toContainText('暂无异常记录')
 })
+
+test('顶栏一键切换明暗：深色 → 浅色 → 深色', async ({ page }) => {
+  await resetStorage(page)
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+
+  // 深色下图标是月亮，点击切到浅色
+  await page.locator('button[aria-label="切换到浅色主题"]').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.locator('button[aria-label="切换到深色主题"]')).toBeVisible()
+
+  // 再点一次回到深色，且选择被记住
+  await page.locator('button[aria-label="切换到深色主题"]').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})
+

@@ -109,7 +109,7 @@ function remove(sym: string) {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   padding: 3px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font-size: 12px;
   font-family: var(--font-mono);
 }

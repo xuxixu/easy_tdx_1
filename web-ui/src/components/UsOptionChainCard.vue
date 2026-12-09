@@ -79,6 +79,8 @@ const toneClass = computed(() => `tone-${verdict.value.tone}`)
   gap: var(--sp-2);
   padding: var(--sp-3) var(--sp-4);
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
@@ -124,7 +126,7 @@ const toneClass = computed(() => `tone-${verdict.value.tone}`)
 }
 .chain-pcr-key {
   font-size: var(--fs-xs);
-  letter-spacing: 0.12em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .chain-pcr-val {
@@ -139,7 +141,7 @@ const toneClass = computed(() => `tone-${verdict.value.tone}`)
   display: flex;
   height: 6px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--hairline);
 }
 .chain-bar span {

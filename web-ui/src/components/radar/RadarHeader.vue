@@ -140,15 +140,16 @@ const snapTitle = computed(() => {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-bottom: 1px solid var(--hairline);
 }
 .rd-head-inner {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 10px 24px;
+  padding: 12px 24px;
 }
 .rd-logo {
   flex-shrink: 0;
@@ -162,21 +163,21 @@ const snapTitle = computed(() => {
   gap: 8px;
 }
 .rd-head-title {
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 /* 英文全称在窄屏没有意义，藏起来给导航让位 */
 .rd-head-en {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.22em;
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
   color: var(--text-dim);
 }
 .rd-head-sub {
   margin-top: 2px;
-  font-size: 10px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0;
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -190,11 +191,10 @@ const snapTitle = computed(() => {
   flex-wrap: wrap;
 }
 .rd-nav-item {
-  padding: 4px 9px;
-  border-radius: 3px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  padding: 5px 10px;
+  border-radius: var(--radius-xs);
+  font-size: 11.5px;
+  letter-spacing: 0;
   color: var(--text-muted);
   text-decoration: none;
   transition:
@@ -202,13 +202,14 @@ const snapTitle = computed(() => {
     color 0.15s ease;
 }
 .rd-nav-item:hover {
-  background: var(--rd-panel2);
-  color: var(--rd-cyan);
+  background: var(--bg-hover);
+  color: var(--text);
 }
 /* 当前区块高亮：让 18 个区块里自己在哪一段一眼可见 */
 .rd-nav-item.on {
-  background: var(--rd-cyan-dim);
-  color: var(--rd-cyan);
+  background: var(--bg-active);
+  color: var(--text);
+  font-weight: 590;
 }
 .rd-snap {
   display: flex;
@@ -217,8 +218,8 @@ const snapTitle = computed(() => {
   margin-left: 16px;
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 3px;
-  background: var(--rd-panel);
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
   flex-shrink: 0;
 }
 .rd-snap-dot {
@@ -262,7 +263,7 @@ const snapTitle = computed(() => {
   margin-top: 3px;
   padding: 2px 7px;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--rd-panel2);
   color: var(--rd-cyan);
   font-size: 9px;
@@ -282,7 +283,7 @@ const snapTitle = computed(() => {
 /* 缺源角标：用中性灰而非警示色——缺的是次要分区，不是数据错误 */
 .rd-snap-deg {
   padding: 1px 5px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--rd-panel2);
   font-family: var(--font-mono);
   font-size: 9px;

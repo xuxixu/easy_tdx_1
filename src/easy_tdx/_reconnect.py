@@ -104,6 +104,16 @@ PingFn = Callable[..., list[tuple[str, float]]]
 SaveFn = Callable[[str], None]
 
 
+def _persist_choice(save_fn: SaveFn, host: str) -> None:
+    """持久化选中的主机；落盘失败不能反过来否定已成功的连接/取数。"""
+    try:
+        save_fn(host)
+    except Exception:
+        logging.getLogger(__name__).warning(
+            "故障转移已选中 %s，但保存最佳主机失败（本次仍使用该主机）", host, exc_info=True
+        )
+
+
 def select_best_host_sync(
     hosts: list[str],
     ping_fn: PingFn,
@@ -147,7 +157,7 @@ def select_best_host_sync(
     # 跳过当前（已判定不可用）主机，取延迟最低的另一台
     for host, _latency in ranked:
         if host != current_host:
-            save_fn(host)
+            _persist_choice(save_fn, host)
             logging.getLogger(__name__).info("跨主机故障转移：从 %s 切换到 %s", current_host, host)
             return host
     return None
@@ -181,7 +191,7 @@ async def select_best_host_async(
     ranked = rank_by_health(ranked)
     for host, _latency in ranked:
         if host != current_host:
-            save_fn(host)
+            _persist_choice(save_fn, host)
             logging.getLogger(__name__).info("跨主机故障转移：从 %s 切换到 %s", current_host, host)
             return host
     return None
@@ -235,8 +245,8 @@ def find_working_host_sync(
         tried += 1
         try:
             if try_fn(host):
-                save_fn(host)
                 record_success(host)
+                _persist_choice(save_fn, host)
                 log.info(
                     "空数据故障转移：从 %s 切换到 %s（第 %d 台候选可用）",
                     current_host,
@@ -289,8 +299,8 @@ async def find_working_host_async(
         tried += 1
         try:
             if await try_fn(host):
-                save_fn(host)
                 record_success(host)
+                _persist_choice(save_fn, host)
                 log.info(
                     "空数据故障转移：从 %s 切换到 %s（第 %d 台候选可用）",
                     current_host,

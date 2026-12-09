@@ -81,3 +81,9 @@ desktop.ini
 # 本地运行配置与数据库（服务器地址、策略库、情绪数据，均不入库）
 /config.json
 /*.db
+
+# 本机运行时数据目录（vipdoc 日线库 / SQLite / 富途私钥，全部机器本地）
+.easy_tdx_runtime/
+# 构建缓存与 pytest 临时目录
+_build_cache/
+pytest-of-*/

@@ -27,7 +27,9 @@ DataFrame **列结构一致**，调用方无需关心走了哪条栈：
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from datetime import date, timedelta
 from typing import Any, Final
 
@@ -71,6 +73,8 @@ class MarketGateway:
         mac_client: ``AsyncMacClient``，A 股 MAC 协议栈。
         tdx_client: ``AsyncTdxClient``，标准协议栈（A 股兜底）。
         mac_ex_client: ``AsyncMacExClient``，美股 / 期货扩展市场栈。
+        futu_client: :class:`easy_tdx.futu.FutuClient`，港美股富途桌面端 WebAPI
+            （优先于扩展栈；未配置时为 None，行为与改造前一致）。
     """
 
     def __init__(
@@ -79,30 +83,58 @@ class MarketGateway:
         tdx_client: Any = None,
         mac_ex_client: Any = None,
         mock_mode: bool = False,
+        futu_client: Any = None,
     ) -> None:
         self.mac_client = mac_client
         self.tdx_client = tdx_client
         self.mac_ex_client = mac_ex_client
         self.mock_mode = mock_mode
+        # 富途优先、TDX 兜底：为 None 时所有分支行为与改造前完全一致
+        self.futu_client = futu_client
+        # 富途熔断：桌面端 OpenD 未启动/无响应时，每次港美股请求都会在它身上
+        # 空等 15s（FutuClient 默认超时）才回落快照。这里加一个负缓存：
+        # 一次 3s 试调用失败即进入 60s 冷却，冷却期内直接跳过富途，
+        # 到期自动重试（OpenD 起来后自然恢复），避免可选数据源拖垮整站。
+        self._futu_down_until = 0.0
 
     # ------------------------------------------------------------------ #
     # 内部工具
     # ------------------------------------------------------------------ #
 
+    #: 富途单次试调用上限（秒）——超过即判熔断，远小于其默认 15s。
+    _FUTU_TRY_TIMEOUT: Final = 3.0
+    #: 富途熔断冷却时长（秒）——冷却期内跳过富途直走快照/TDX。
+    _FUTU_COOLDOWN_S: Final = 60.0
+
+    def _futu_ready(self) -> bool:
+        """富途当前是否可尝试（已接入且不在熔断冷却期）。"""
+        if self.futu_client is None:
+            return False
+        return time.monotonic() >= self._futu_down_until
+
+    def _futu_trip(self, exc: object | None = None) -> None:
+        """记录一次富途失败并进入冷却期（下次港美股请求不再空等）。"""
+        self._futu_down_until = time.monotonic() + self._FUTU_COOLDOWN_S
+        logger.warning(
+            "富途桌面端无响应，%.0fs 内跳过富途、直走快照/TDX 兜底: %s",
+            self._FUTU_COOLDOWN_S,
+            exc,
+        )
+
     @property
     def us_available(self) -> bool:
-        """美股协议栈是否已连接。"""
-        return self.mock_mode or self.mac_ex_client is not None
+        """美股是否可用（富途接入时即使扩展栈断了也算可用）。"""
+        return self.mock_mode or self.mac_ex_client is not None or self.futu_client is not None
 
     @property
     def hk_available(self) -> bool:
-        """港股协议栈是否已连接（与美股共用同一条扩展栈）。"""
-        return self.mock_mode or self.mac_ex_client is not None
+        """港股是否可用（与美股共用扩展栈；富途接入时单独可用）。"""
+        return self.mock_mode or self.mac_ex_client is not None or self.futu_client is not None
 
     @property
     def ex_available(self) -> bool:
-        """扩展市场协议栈（港股 + 美股）是否已连接。"""
-        return self.mock_mode or self.mac_ex_client is not None
+        """扩展市场（港股 + 美股）是否有任意一条数据链路可用。"""
+        return self.mock_mode or self.mac_ex_client is not None or self.futu_client is not None
 
     def _require_ex_client(self, token: str) -> Any:
         """取扩展市场客户端，缺失时给一条指明市场与端口的报错。"""
@@ -157,6 +189,248 @@ class MarketGateway:
         from easy_tdx._df import _category_to_minutes
 
         return _category_to_minutes(int(category)) is None
+
+    # ------------------------------------------------------------------ #
+    # 富途桌面端 HTTP WebAPI 分支（港股 / 美股）
+    #
+    # 定位：港美股的首选数据源，TDX 扩展栈（端口 7727）降为兜底。任何异常、
+    # 空表都在这里吞掉并返回 None，由调用点继续走原来的 TDX 路径——这样
+    # 桌面端未启动 / AppKey 配错 / 限流时，用户看到的只是数据源徽标变化，
+    # 而不是整片 503。
+    # ------------------------------------------------------------------ #
+
+    #: 通达信 KlineCategory → 富途 ktype（富途无 3 分钟线，MIN_3 按 1 分钟取）。
+    _FUTU_KTYPE: dict[int, int] = {
+        0: 6,  # MIN_5
+        1: 7,  # MIN_15
+        2: 8,  # MIN_30
+        3: 9,  # MIN_60
+        4: 2,  # DAY
+        5: 3,  # WEEK
+        6: 4,  # MONTH
+        7: 1,  # MIN_1
+        8: 1,  # MIN_3（富途无此周期）
+        9: 5,  # YEAR
+        10: 11,  # SEASON → 季度
+        11: 5,  # YEAR_ALT
+    }
+
+    #: 富途历史 K 线单页上限（文档硬限制 370）。
+    _FUTU_KLINE_PAGE = 370
+
+    #: 单次取数最多翻页数，防止异常 next_time 造成死循环。
+    _FUTU_MAX_PAGES = 8
+
+    @staticmethod
+    def _futu_symbol(token: str, code: str) -> str:
+        """内部标的令牌 → 富途标的（US + AAPL → US.AAPL）。"""
+        return f"{token}.{code}"
+
+    #: 分钟线每个交易日的根数（用于估算历史窗口）。
+    _FUTU_BARS_PER_DAY: dict[int, int] = {
+        0: 48,  # MIN_5
+        1: 16,  # MIN_15
+        2: 8,  # MIN_30
+        3: 4,  # MIN_60
+        7: 240,  # MIN_1（港股约 330、美股约 390，取小值保守估计）
+        8: 80,  # MIN_3
+    }
+
+    @staticmethod
+    def _futu_span_days(category: Any, need: int) -> int:
+        """按周期估算覆盖 need 根 K 线的自然日窗口（桌面端只能从旧到新翻页）。"""
+        value = int(category)
+        per_day = MarketGateway._FUTU_BARS_PER_DAY.get(value)
+        if per_day is not None:
+            # 1.7 倍覆盖周末/节假日，+10 天兜底
+            return max(7, int(need / per_day * 1.7) + 10)
+        if value == 4:  # 日线：每年约 245 根
+            return int(need * 1.8) + 30
+        if value == 5:  # 周线
+            return int(need * 7.5) + 60
+        if value == 6:  # 月线
+            return int(need * 32) + 100
+        if value in (9, 11):  # 年线
+            return int(need * 370) + 400
+        return int(need * 95) + 200  # 季线
+
+    def _futu_bars_sync(
+        self,
+        token: str,
+        code: str,
+        category: Any,
+        start: int,
+        count: int,
+        adjust: Any,
+    ) -> pd.DataFrame:
+        """同步取富途 K 线并映射到统一列契约（调用方丢线程池）。
+
+        桌面端只能按 begin_time 从旧到新翻页，单页上限 1000（这里取 370）。
+        先按周期估算覆盖 start+count 根的时间窗，翻完整个窗口后再取最新
+        start+count 根，语义与 TDX 的 start(自最新向前偏移) / count 对齐。
+        """
+        from datetime import datetime, timedelta
+
+        from easy_tdx.futu.models import klines_to_frame
+
+        client = self.futu_client
+        ktype = self._FUTU_KTYPE.get(int(category))
+        if ktype is None:
+            raise ValueError(f"富途不支持该 K 线周期: {category}")
+        autype = 0 if adjust is None else int(adjust)
+        need = max(int(count), 1) + max(int(start), 0)
+        end = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d")
+        begin = (datetime.now() - timedelta(days=self._futu_span_days(category, need))).strftime(
+            "%Y-%m-%d"
+        )
+        collected: dict[str, tuple[float, str, dict[str, Any]]] = {}
+        cursor = ""
+        for _ in range(self._FUTU_MAX_PAGES):
+            data = client.history_kline(
+                self._futu_symbol(token, code),
+                ktype=ktype,
+                begin=begin,
+                end=end,
+                num=self._FUTU_KLINE_PAGE,
+                autype=autype,
+                next_req_key=cursor,
+            )
+            rows = data.get("kl_list") or []
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                raw_ts = row.get("timestamp")
+                try:
+                    stamp = float(raw_ts) if raw_ts is not None else 0.0
+                except TypeError, ValueError:
+                    stamp = 0.0
+                time_text = str(row.get("time") or "")
+                collected[time_text or f"{stamp}"] = (stamp, time_text, row)
+            next_key = str(data.get("next_req_key") or "")
+            if not rows or not next_key or next_key == cursor:
+                break
+            cursor = next_key
+        if not collected:
+            return pd.DataFrame()
+        ordered = [
+            item[2]
+            for item in sorted(
+                collected.values(), key=lambda item: (item[0], item[1]), reverse=True
+            )
+        ]
+        offset = max(int(start), 0)
+        window = ordered[offset : offset + max(int(count), 1)]
+        return klines_to_frame(window, daily_plus=self._is_daily_plus(category), token=token)
+
+    def _futu_minute_sync(self, token: str, code: str) -> pd.DataFrame:
+        """同步取富途当日分时（get-rt 的平铺 rt_list）并转成逐分钟平表。"""
+        from easy_tdx.futu.models import minute_to_frame
+
+        rows = self.futu_client.rt_data(self._futu_symbol(token, code))
+        return minute_to_frame(rows, token=token)
+
+    def _futu_quotes_sync(self, token: str, codes: list[str]) -> pd.DataFrame:
+        """同步取富途批量报价（轻量快照，无五档盘口）。"""
+        from easy_tdx.futu.models import quotes_to_frame
+
+        rows = self.futu_client.stock_quote([self._futu_symbol(token, c) for c in codes])
+        return quotes_to_frame(rows, token=token)
+
+    def _futu_transactions_sync(
+        self, token: str, code: str, count: int, start: int
+    ) -> pd.DataFrame:
+        """同步取富途当日逐笔（get-ticker，单次上限 750 笔）。"""
+        from easy_tdx.futu.models import tickers_to_frame
+
+        if int(start) > 0:
+            # 富途逐笔无偏移语义，带偏移的请求交给 TDX，避免返回错位数据
+            return pd.DataFrame()
+        symbol = self._futu_symbol(token, code)
+        data = self.futu_client.rt_ticker(symbol, num=min(max(int(count), 1), 750))
+        return tickers_to_frame(data, token=token)
+
+    async def _try_futu_bars(
+        self,
+        token: str,
+        code: str,
+        category: Any,
+        start: int,
+        count: int,
+        adjust: Any,
+    ) -> pd.DataFrame | None:
+        """富途 K 线尝试；未接入 / 失败 / 空表返回 None 表示"继续走 TDX"。"""
+        if not self._futu_ready():
+            return None
+        try:
+            df = await asyncio.wait_for(
+                _run_blocking(
+                    self._futu_bars_sync, token, code, category, start, count, adjust
+                ),
+                timeout=self._FUTU_TRY_TIMEOUT,
+            )
+        except Exception as exc:  # noqa: BLE001 — 富途任何失败都回落 TDX
+            self._futu_trip(exc)
+            return None
+        if df is None or df.empty:
+            logger.info("富途 K 线为空，回落 TDX 扩展栈 (%s%s)", token, code)
+            return None
+        return _with_source(df, "futu")
+
+    async def _try_futu_minute(self, token: str, code: str) -> pd.DataFrame | None:
+        """富途分时尝试；空表（非交易日 / 无权限）返回 None。"""
+        if not self._futu_ready():
+            return None
+        try:
+            df = await asyncio.wait_for(
+                _run_blocking(self._futu_minute_sync, token, code),
+                timeout=self._FUTU_TRY_TIMEOUT,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._futu_trip(exc)
+            return None
+        if df is None or df.empty:
+            logger.info("富途分时为空，回落 TDX 扩展栈 (%s%s)", token, code)
+            return None
+        return _with_source(df, "futu")
+
+    async def _try_futu_quotes(self, token: str, codes: list[str]) -> pd.DataFrame | None:
+        """富途报价尝试；含板块代码或全空价格时返回 None。"""
+        if not self._futu_ready() or not codes:
+            return None
+        # 板块指数（HK0285 / US0467）富途不覆盖，整批交给 TDX 处理
+        if any(_board_code_re().match(c) for c in codes):
+            return None
+        try:
+            df = await asyncio.wait_for(
+                _run_blocking(self._futu_quotes_sync, token, codes),
+                timeout=self._FUTU_TRY_TIMEOUT,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._futu_trip(exc)
+            return None
+        if not self._tdx_usable(df):
+            logger.info("富途报价全空，回落 TDX 扩展栈 (%s)", token)
+            return None
+        return _with_source(df, "futu")
+
+    async def _try_futu_transactions(
+        self, token: str, code: str, count: int, start: int
+    ) -> pd.DataFrame | None:
+        """富途逐笔尝试；空表返回 None。"""
+        if not self._futu_ready():
+            return None
+        try:
+            df = await asyncio.wait_for(
+                _run_blocking(self._futu_transactions_sync, token, code, count, start),
+                timeout=self._FUTU_TRY_TIMEOUT,
+            )
+        except Exception as exc:  # noqa: BLE001
+            self._futu_trip(exc)
+            return None
+        if df is None or df.empty:
+            logger.info("富途逐笔为空，回落 TDX 扩展栈 (%s%s)", token, code)
+            return None
+        return _with_source(df, "futu")
 
     # ------------------------------------------------------------------ #
     # 对外接口
@@ -287,6 +561,9 @@ class MarketGateway:
             # 真指数（HSI/HSCEI/HSTECH/DJI/IXIC/SPX/NDX）：TDX 无，走 HTTP 源
             if _routes_to_http(token, code):
                 return await _run_blocking(_http_bars, token, code, category, start, count, adjust)
+            futu_df = await self._try_futu_bars(token, code, category, start, count, adjust)
+            if futu_df is not None:
+                return futu_df
             client = self._require_ex_client(token)
             period, times = period_times_from_category(category)
             # 外盘扩展市场没有"多分钟周期"概念，times>1 时降级为单周期。
@@ -348,6 +625,9 @@ class MarketGateway:
                 return _with_source(mock_ex_minute(token, code, query_date), "tdx")
             if _routes_to_http(token, code):
                 return await _run_blocking(_http_minute, token, code)
+            futu_df = await self._try_futu_minute(token, code)
+            if futu_df is not None:
+                return futu_df
             client = self._require_ex_client(token)
             df = await client.goods_tick_chart(_resolve_ex_or_board(token, code), code, query_date)
             return _with_source(self._expand_ex_chart(df), "tdx")
@@ -409,6 +689,9 @@ class MarketGateway:
                 from easy_tdx.web.e2e_mock import mock_ex_quotes
 
                 return _with_source(mock_ex_quotes(token, codes), "tdx")
+            futu_df = await self._try_futu_quotes(token, codes)
+            if futu_df is not None:
+                return futu_df
             http_codes = [c for c in codes if _routes_to_http(token, c)]
             tdx_codes = [c for c in codes if not _routes_to_http(token, c)]
             frames: list[pd.DataFrame] = []
@@ -496,6 +779,9 @@ class MarketGateway:
             if _routes_to_http(token, code):
                 # 指数无逐笔：返回空表（上层显示"指数无逐笔成交"而不是 503）
                 return pd.DataFrame()
+            futu_df = await self._try_futu_transactions(token, code, count, start)
+            if futu_df is not None:
+                return futu_df
             client = self._require_ex_client(token)
             return _with_source(
                 await client.goods_transaction(

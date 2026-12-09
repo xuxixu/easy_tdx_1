@@ -96,7 +96,7 @@ function fcfCls(v: number | null | undefined): string {
 .qt-en {
   font-family: var(--font-mono);
   font-size: 9px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .scroll {
@@ -108,7 +108,7 @@ function fcfCls(v: number | null | undefined): string {
 }
 .scroll .rd-table th {
   font-size: 9px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.01em;
 }
 .scroll .rd-table td {
   padding: 7px 8px;

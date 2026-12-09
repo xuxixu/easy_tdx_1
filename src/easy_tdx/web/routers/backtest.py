@@ -104,7 +104,10 @@ async def run_backtest_async(
 
     # 2. 捕获回测所需的不可变快照（避免闭包捕获可变 req）
     snapshot = req.model_copy()
-    description = f"{snapshot.strategy} | {bars_desc}"
+    # 数据覆盖率：回测结论只对「实际取到的那段行情」成立，任务列表必须让用户
+    # 看得见截止到哪天——否则拿一份 3 个月前的数据做出的排名，看上去毫无异样。
+    coverage = _bars_coverage(df)
+    description = f"{snapshot.strategy} | {bars_desc}" + (f" | {coverage}" if coverage else "")
 
     # 3. 提交后台任务
     runner = get_runner()
@@ -112,6 +115,25 @@ async def run_backtest_async(
     # 提交瞬间通常是 pending/running；极快任务可能已 done/failed，如实上报
     state = runner.get(task_id)
     return TaskSubmitResponse(task_id=task_id, status=state.status)
+
+
+def _bars_coverage(df: Any) -> str:
+    """把 K 线数据的起止日期压成一句短标签（形如 2026-09-01~2026-12-08）。
+
+    df 可能没有日期列（内联 ohlcv 只给 OHLC），取不到就返回空串——
+    宁可少显示，也不要编一个日期出来。
+
+    前端约定见 docs/web-data-window.md（任务描述里的这段会被对比页解析成徽标）。
+    """
+    try:
+        col = "date" if "date" in df.columns else ("datetime" if "datetime" in df.columns else None)
+        if col is None or len(df) == 0:
+            return ""
+        first = str(df[col].iloc[0])[:10]
+        last = str(df[col].iloc[-1])[:10]
+        return f"{first}~{last}"
+    except Exception:  # noqa: BLE001 — 标签只是辅助信息，失败不影响回测
+        return ""
 
 
 @router.get("/backtest/tasks", response_model=TaskListResponse)

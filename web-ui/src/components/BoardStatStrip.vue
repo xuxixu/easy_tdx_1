@@ -168,4 +168,23 @@ const hist = computed(() => {
   color: var(--text-dim);
   white-space: nowrap;
 }
+@media (max-width: 640px) {
+  .stat-strip {
+    flex-wrap: wrap;
+    gap: 10px 14px;
+  }
+  .stat-cell {
+    flex: 1 1 44%;
+  }
+  .hist-cell {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+  .hist {
+    gap: 4px;
+  }
+  .hist-label {
+    font-size: 9px;
+  }
+}
 </style>

@@ -173,12 +173,12 @@ const sortedDimensions = computed<DimensionScore[]>(() =>
 .dim-bar-track {
   height: 4px;
   background: var(--bg);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .dim-bar-fill {
   height: 100%;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   transition: width 0.3s ease;
 }
 </style>

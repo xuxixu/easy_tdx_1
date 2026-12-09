@@ -96,7 +96,7 @@ const hasBar = computed(() => pct.value !== null)
 }
 .ld-bar {
   height: 10px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: linear-gradient(
     90deg,
     var(--bg-elevated) 25%,
@@ -137,13 +137,13 @@ const hasBar = computed(() => pct.value !== null)
 .ld-track {
   flex: 1;
   height: 5px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--bg-elevated);
   overflow: hidden;
 }
 .ld-fill {
   height: 100%;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--accent);
   transition: width 0.4s ease;
 }

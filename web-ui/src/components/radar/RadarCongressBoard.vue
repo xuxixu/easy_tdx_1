@@ -126,7 +126,7 @@ const overlapped = computed(() =>
 }
 .tk {
   padding: 1px 6px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--text) 5%, transparent);
   font-family: var(--font-mono);
   font-size: 9.5px;
@@ -146,7 +146,7 @@ const overlapped = computed(() =>
   margin-bottom: 8px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .ov-list {
@@ -160,7 +160,7 @@ const overlapped = computed(() =>
   gap: 5px;
   padding: 1px 6px;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   font-family: var(--font-mono);
   font-size: 10px;
 }

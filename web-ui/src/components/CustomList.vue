@@ -4,10 +4,10 @@
 // 保存后自动出现在各 K 线图标题栏的选择 chips（虚线边框）里。
 import { onBeforeUnmount, onUnmounted, ref } from 'vue'
 
-import echarts, { chartAxisColor, initChart, useChartRedraw } from '../echarts-setup'
+import echarts, { initChart, useChartRedraw } from '../echarts-setup'
+import { themeHex } from '../theme'
 import { fetchBars, fetchKlineOption, formatError, validateFormula } from '../api'
 import { detectAShareMarket } from '../market'
-import { currentTheme } from '../theme'
 import { createSeqGuard, isAbortError } from '../utils/asyncGuard'
 import {
   loadCustoms,
@@ -198,7 +198,7 @@ async function onPreview() {
           candle_cols: candleCols,
         },
       ],
-      axis_color: chartAxisColor() ?? currentTheme.value.vars['--border'] ?? '#2a2e3a',
+      axis_color: themeHex('--border', '#2a2e3a'),
     }, ctrl.signal)
     if (previewGuard.stale(my)) return
     previewOption = resp.option
@@ -591,7 +591,7 @@ async function onImportFile(ev: Event) {
   font-size: 11px;
   padding: 1px 8px;
   border: 1px dashed var(--accent);
-  border-radius: 10px;
+  border-radius: var(--radius);
   color: var(--accent);
   white-space: nowrap;
 }

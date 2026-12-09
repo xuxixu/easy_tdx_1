@@ -125,7 +125,7 @@ function invalidLevel(sup: number | null | undefined): string {
 }
 .lr .rd-table th {
   font-size: 9.5px;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.01em;
 }
 .lr .rd-table td {
   padding: 7px 10px;

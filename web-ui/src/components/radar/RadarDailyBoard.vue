@@ -93,7 +93,7 @@ defineProps<{ d: DailyBlock }>()
 }
 .badge {
   padding: 1px 6px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   font-family: var(--font-mono);
   font-size: 9.5px;
   letter-spacing: 0.06em;
@@ -132,7 +132,7 @@ defineProps<{ d: DailyBlock }>()
   flex: 1;
   padding: 5px 8px;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--bg) 60%, transparent);
   text-align: center;
 }

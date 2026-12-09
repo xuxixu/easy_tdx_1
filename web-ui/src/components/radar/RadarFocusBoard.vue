@@ -162,7 +162,7 @@ const stock = computed<FocusStock | undefined>(() =>
 .tab {
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: transparent;
   font-family: var(--font-mono);
   font-size: 11px;
@@ -312,7 +312,7 @@ const stock = computed<FocusStock | undefined>(() =>
   margin-top: 8px;
   font-family: var(--font-mono);
   font-size: 10px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .pcr b {

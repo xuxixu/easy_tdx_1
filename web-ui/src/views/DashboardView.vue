@@ -20,6 +20,7 @@ import { useMarketStore } from '../stores/market'
 import { useQuoteStore } from '../stores/quotes'
 import type { Bar, BoardRow, MarketStat, RankRow } from '../types'
 import BoardDialog from '../components/BoardDialog.vue'
+import AppIcon from '../components/AppIcon.vue'
 import AShareKlinePanel from '../components/AShareKlinePanel.vue'
 import LoadingState from '../components/LoadingState.vue'
 import MoodRadar from '../components/MoodRadar.vue'
@@ -171,6 +172,14 @@ const moodScore = computed(() => {
   const v = radarValues.value
   return Math.round(((v.profit + v.volume + v.momentum + v.trend) / 4) * 10) / 10
 })
+
+/** 雷达四维的条形读数：雷达给形状，条形给可比较的精确值。 */
+const moodFactors = computed(() => [
+  { label: '赚钱效应', value: radarValues.value.profit },
+  { label: '量能', value: radarValues.value.volume },
+  { label: '动量', value: radarValues.value.momentum },
+  { label: '趋势', value: radarValues.value.trend },
+])
 
 function moodLabel(score: number): string {
   if (score >= 70) return '亢奋'
@@ -535,7 +544,10 @@ function openBoard(code: string | undefined, name: string | undefined) {
         <input v-model="sessionGated" type="checkbox" @change="onSessionToggle" />
         仅交易时段自动刷新
       </label>
-      <button class="manual-refresh" @click="refreshAll">↻ 手动刷新</button>
+      <button class="manual-refresh" @click="refreshAll">
+        <AppIcon name="refresh" :size="14" />
+        手动刷新
+      </button>
     </div>
 
     <!-- 指数条（内嵌迷你分时，仅 A 股模式；点击切下方 K 线面板） -->
@@ -580,7 +592,7 @@ function openBoard(code: string | undefined, name: string | undefined) {
 
     <div v-if="marketStore.isAShareMode" class="grid">
       <!-- 市场统计 -->
-      <div class="card">
+      <div class="card stat-card">
         <h3>市场统计</h3>
         <div v-if="statError" class="err">{{ statError }}</div>
         <template v-else-if="stat && breadth">
@@ -606,9 +618,16 @@ function openBoard(code: string | undefined, name: string | undefined) {
       </div>
 
       <!-- 市场情绪雷达 -->
-      <div class="card">
+      <div class="card mood-card">
         <h3>市场情绪 <span class="mood-score mono">{{ moodScore }}</span></h3>
         <MoodRadar :values="radarValues" />
+        <div class="mood-factors">
+          <div v-for="f in moodFactors" :key="f.label" class="mood-factor">
+            <span class="mf-label">{{ f.label }}</span>
+            <div class="mf-track"><i :style="{ width: `${f.value}%` }"></i></div>
+            <span class="mf-value mono">{{ Math.round(f.value) }}</span>
+          </div>
+        </div>
         <div class="mood-foot">
           <span class="mood-word">{{ moodLabel(moodScore) }}</span>
           <span class="dim mono">量能 {{ fmtPctSigned(amountPct) }}</span>
@@ -716,7 +735,7 @@ function openBoard(code: string | undefined, name: string | undefined) {
       </div>
 
       <!-- 排行榜（四 tab） -->
-      <div class="card">
+      <div class="card rank-card">
         <h3>
           排行榜
           <span class="rank-tabs">
@@ -797,7 +816,7 @@ function openBoard(code: string | undefined, name: string | undefined) {
 .dash {
   height: 100%;
   overflow: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
 }
 .session-bar {
   display: flex;
@@ -811,6 +830,8 @@ function openBoard(code: string | undefined, name: string | undefined) {
 .session-bar h2 {
   margin-right: var(--sp-1);
   flex-shrink: 0;
+  font-size: var(--fs-xl);
+  font-weight: 600;
 }
 /* 加上标题后这一行变挤：让「时段说明」承担收缩（超长省略），
    其余元素不压缩——否则「仅交易时段自动刷新」会被挤成三行。 */
@@ -856,11 +877,15 @@ function openBoard(code: string | undefined, name: string | undefined) {
 }
 .manual-refresh {
   margin-left: auto;
-  padding: 3px 12px;
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--control-h);
+  padding: 0 12px;
+  font-size: var(--fs-sm);
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
   cursor: pointer;
 }
@@ -870,25 +895,25 @@ function openBoard(code: string | undefined, name: string | undefined) {
 }
 .idx-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
   margin-bottom: 12px;
 }
 .idx-card {
   min-width: 0;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 8px 12px 6px;
+  padding: 10px 12px 8px;
   cursor: pointer;
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease,
-    transform 0.15s ease;
+    border-color 0.12s ease,
+    background 0.12s ease;
 }
 .idx-card:hover {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  transform: translateY(-1px);
 }
 /* 选中态用「淡底 + 实边框」双重信号：原先 hover 与 active 都是同一种边框色，
    移开鼠标就看不出当前在看哪只指数 */
@@ -915,26 +940,33 @@ function openBoard(code: string | undefined, name: string | undefined) {
   margin-bottom: 2px;
 }
 .idx-price {
-  font-size: 19px;
-  font-weight: 700;
+  font-size: var(--fs-xl);
+  font-weight: 600;
 }
 .idx-amt {
   font-size: 11px;
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
 }
 .dist-card {
-  min-height: 220px;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+}
+.limit-card {
+  grid-column: 1 / -1;
+  min-height: 0;
 }
 
 /* 市场统计 */
 .breadth-bar {
   display: flex;
   height: 10px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
   margin: 8px 0 6px;
 }
@@ -966,20 +998,53 @@ function openBoard(code: string | undefined, name: string | undefined) {
 
 /* 市场情绪雷达 */
 .mood-score {
-  float: right;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--fs-md);
+  font-weight: 600;
   color: var(--accent);
+}
+.mood-factors {
+  display: grid;
+  gap: 5px;
+  margin-top: 2px;
+}
+.mood-card :deep(.mood-radar) {
+  height: 160px;
+}
+.mood-factor {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 28px;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+.mf-track {
+  height: 4px;
+  border-radius: var(--radius-xs);
+  background: var(--bg);
+  overflow: hidden;
+}
+.mf-track i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.mf-value {
+  text-align: right;
+  color: var(--text);
+  font-size: var(--fs-xs);
 }
 .mood-foot {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin-top: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
 }
 .mood-word {
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--fs-md);
+  font-weight: 600;
 }
 
 /* 排行榜 tab */
@@ -1018,7 +1083,8 @@ function openBoard(code: string | undefined, name: string | undefined) {
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  height: 120px;
+  flex: 1;
+  min-height: 150px;
   margin-top: 10px;
   position: relative;
 }
@@ -1037,15 +1103,15 @@ function openBoard(code: string | undefined, name: string | undefined) {
 }
 .dist-pop {
   position: absolute;
-  background: color-mix(in srgb, var(--bg-elevated) 97%, transparent);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   white-space: nowrap;
   pointer-events: none;
   text-align: center;
-  box-shadow: 0 4px 14px var(--shadow);
+  box-shadow: var(--shadow);
   z-index: 20;
 }
 .pop-range {
@@ -1058,7 +1124,7 @@ function openBoard(code: string | undefined, name: string | undefined) {
 }
 .pop-share {
   color: var(--text-dim);
-  font-size: 10.5px;
+  font-size: var(--fs-2xs);
 }
 .dist-bar {
   width: 100%;
@@ -1070,11 +1136,9 @@ function openBoard(code: string | undefined, name: string | undefined) {
   outline-offset: 1px;
 }
 .dist-label {
-  font-size: 8.5px;
+  font-size: var(--fs-2xs);
   color: var(--text-dim);
   margin-top: 3px;
-  transform: rotate(-60deg);
-  transform-origin: top center;
   white-space: nowrap;
 }
 
@@ -1086,10 +1150,11 @@ function openBoard(code: string | undefined, name: string | undefined) {
 }
 .board-row {
   display: grid;
-  grid-template-columns: 84px 1fr 64px;
+  grid-template-columns: 84px minmax(0, 1fr) 64px;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
+  min-height: 22px;
 }
 .b-name {
   overflow: hidden;
@@ -1106,14 +1171,14 @@ function openBoard(code: string | undefined, name: string | undefined) {
   margin-top: 10px;
 }
 .b-bar-wrap {
-  height: 8px;
-  background: var(--bg);
-  border-radius: 2px;
+  height: 6px;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .b-bar {
   height: 100%;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   margin-left: auto;
 }
 .b-bar.up {
@@ -1132,7 +1197,7 @@ function openBoard(code: string | undefined, name: string | undefined) {
 .tag {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   padding: 1px 6px;
   font-size: 11px;
   color: var(--warn);
@@ -1152,21 +1217,59 @@ function openBoard(code: string | undefined, name: string | undefined) {
   color: var(--text-dim);
 }
 
+@media (max-width: 1280px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .idx-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 900px) {
   .dash {
-    padding: var(--sp-3);
+    padding: 14px;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .limit-card {
+    grid-column: auto;
   }
   .idx-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .idx-price {
-    font-size: 18px;
-  }
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
+    font-size: var(--fs-lg);
   }
   .manual-refresh {
     margin-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .dash {
+    padding: 12px;
+  }
+  .session-bar {
+    gap: 6px;
+    font-size: var(--fs-xs);
+  }
+  .session-hint {
+    display: none;
+  }
+  .session-toggle {
+    margin-left: 0;
+  }
+  .idx-card {
+    padding: 8px 10px 6px;
+  }
+  .dist-label:nth-child(even) {
+    opacity: 0;
+  }
+  .board-row {
+    grid-template-columns: 72px minmax(0, 1fr) 56px;
+    gap: 6px;
   }
 }
 </style>

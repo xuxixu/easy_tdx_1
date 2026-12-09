@@ -151,7 +151,7 @@ function callPct(callVol: number, putVol: number): number {
 .pcr-key {
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .pcr-val {
@@ -168,7 +168,7 @@ function callPct(callVol: number, putVol: number): number {
   display: flex;
   height: 6px;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--rd-line);
 }
 .bar > span {

@@ -11,10 +11,11 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 import { fetchMarketSession } from '../api'
+import AppIcon from './AppIcon.vue'
 import ErrorLogModal from './ErrorLogModal.vue'
 import ThemeModal from './ThemeModal.vue'
 import { errorUnread, errors } from '../errors'
-import { currentTheme } from '../theme'
+import { currentTheme, isLightTheme, toggleTheme } from '../theme'
 import {
   A_SHARE_MARKETS,
   currencyLabel,
@@ -25,6 +26,9 @@ import {
 } from '../market'
 import type { Market } from '../market'
 import { useMarketStore } from '../stores/market'
+
+defineProps<{ menuOpen?: boolean }>()
+const emit = defineEmits<{ 'toggle-menu': [] }>()
 
 const marketStore = useMarketStore()
 
@@ -119,7 +123,17 @@ const errOpen = ref(false)
 
 <template>
   <header class="topbar">
-    <div class="seg">
+    <button
+      class="menu-btn"
+      :aria-label="menuOpen ? '关闭导航' : '打开导航'"
+      :aria-expanded="menuOpen"
+      aria-controls="app-sidebar"
+      @click="emit('toggle-menu')"
+    >
+      <AppIcon :name="menuOpen ? 'close' : 'menu'" :size="18" />
+    </button>
+
+    <nav class="seg" aria-label="市场切换">
       <button
         v-for="r in REGIONS"
         :key="r.key"
@@ -140,7 +154,7 @@ const errOpen = ref(false)
       >
         {{ r.label }}
       </button>
-    </div>
+    </nav>
 
     <div class="topbar-right">
       <span class="market-meta">{{ marketMeta }}</span>
@@ -150,11 +164,20 @@ const errOpen = ref(false)
       <span class="sep" />
       <button
         class="tool"
-        :title="`主题：${currentTheme.label}（点击切换）`"
-        aria-label="切换主题"
+        :class="{ on: isLightTheme }"
+        :title="`明暗切换：当前${currentTheme.label}`"
+        :aria-label="isLightTheme ? '切换到深色主题' : '切换到浅色主题'"
+        @click="toggleTheme()"
+      >
+        <AppIcon :name="isLightTheme ? 'sun' : 'moon'" :size="17" />
+      </button>
+      <button
+        class="tool"
+        :title="`主题：${currentTheme.label}（更多配色）`"
+        aria-label="打开主题设置"
         @click="themeOpen = true"
       >
-        🎨
+        <AppIcon name="palette" :size="17" />
       </button>
       <button
         class="tool"
@@ -167,7 +190,7 @@ const errOpen = ref(false)
         aria-label="查看全局异常"
         @click="errOpen = true"
       >
-        🐛
+        <AppIcon name="bug" :size="17" />
         <span v-if="errorUnread" class="badge">{{ errorUnread > 99 ? '99+' : errorUnread }}</span>
       </button>
     </div>
@@ -182,53 +205,92 @@ const errOpen = ref(false)
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  height: 38px;
-  padding: 0 14px;
-  background: var(--bg-panel);
-  border-bottom: 1px solid var(--border);
+  gap: 16px;
+  height: 48px;
+  padding: 0 16px;
+  background: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+  border-bottom: 1px solid var(--hairline);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   /* 压在页面级弹窗（z-index 1000）之上：顶栏是会话级工具，个股/板块等
-     弹窗打开期间仍需可达——否则遮罩会把 🎨 / 🐛 一起盖掉，主题和异常
-     入口只在「没有弹窗」时才够得着。层级规范见 style.css 顶部注释。 */
+     弹窗打开期间仍需可达——否则遮罩会把主题 / 异常入口一起盖掉。
+     层级规范见 style.css 顶部注释。 */
   position: relative;
   z-index: 1100;
 }
+/* 玻璃顶边高光：1px，不铺渐变 */
+.topbar::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--sheen);
+  pointer-events: none;
+}
+.menu-btn {
+  display: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.menu-btn:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+/* 市场切换：macOS 分段控件，贴着顶栏居中留白 */
 .seg {
   display: flex;
+  align-self: center;
   gap: 2px;
   padding: 2px;
-  background: var(--bg-elevated);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
 }
 .seg-btn {
-  padding: 4px 14px;
-  font-size: 12px;
-  color: var(--text-muted);
+  position: relative;
+  height: 26px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
   background: transparent;
-  border: none;
-  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 510;
   cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
 }
 .seg-btn:hover:not(:disabled):not(.active) {
   color: var(--text);
-  background: var(--bg-panel);
+  background: var(--bg-hover);
 }
 .seg-btn.active {
-  color: var(--on-accent);
-  background: var(--accent);
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 590;
+  background: var(--bg-elevated);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
 }
 .seg-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }
 .topbar-right {
+  margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 11px;
+  gap: 10px;
+  font-size: var(--fs-xs);
   color: var(--text-dim);
 }
 .market-meta {
@@ -240,74 +302,86 @@ const errOpen = ref(false)
   background: var(--border);
 }
 .dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--text-dim);
 }
 .dot.live {
-  background: var(--up);
-  box-shadow: 0 0 4px var(--up);
+  background: var(--down);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--down) 18%, transparent);
 }
 .session {
   min-width: 30px;
+  color: var(--text-muted);
 }
-
-/* 主题 / 全局异常入口：与「交易中·休市」同一组的图标按钮 */
 .tool {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  font-size: 12px;
-  line-height: 1;
+  border-color: transparent;
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  opacity: 0.75;
+  color: var(--text-muted);
 }
 .tool:hover {
-  background: var(--bg-elevated);
-  border-color: var(--border);
-  opacity: 1;
+  background: var(--bg-hover);
+  color: var(--text);
 }
-/* 有未读异常时点一下就跳出来提醒，否则用户永远不知道后台报过错 */
 .tool.hot {
-  opacity: 1;
-  border-color: var(--up);
-}
-.tool.hot:hover {
-  border-color: var(--up);
+  color: var(--up);
+  background: color-mix(in srgb, var(--up) 12%, transparent);
 }
 .badge {
   position: absolute;
-  top: -5px;
-  right: -7px;
-  min-width: 13px;
-  padding: 0 3px;
+  top: -4px;
+  right: -5px;
+  min-width: 15px;
+  padding: 0 4px;
   font-size: 9px;
-  line-height: 13px;
-  font-family: var(--font-mono);
+  line-height: 15px;
   text-align: center;
-  color: var(--on-accent);
+  color: #fff;
   background: var(--up);
-  border-radius: 7px;
+  border-radius: 999px;
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1024px) {
   .topbar {
+    padding: 0 12px;
+    gap: 10px;
+  }
+  .menu-btn {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    gap: 6px;
     padding: 0 10px;
   }
   .market-meta,
   .sep {
     display: none;
   }
+  .topbar-right {
+    gap: 4px;
+  }
   .seg-btn {
-    padding: 4px 11px;
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .session {
+    display: none;
+  }
+  .seg-btn {
+    padding: 0 8px;
+    font-size: var(--fs-sm);
   }
 }
 </style>
+

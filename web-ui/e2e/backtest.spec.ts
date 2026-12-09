@@ -88,7 +88,7 @@ test('AI 解读 Prompt 弹窗打包回测配置与各段报告', async ({ page }
   await page.getByRole('button', { name: '开始回测' }).click()
   await expect(page.locator('.eval-panel')).toBeVisible({ timeout: 120_000 })
 
-  await page.getByRole('button', { name: '🤖 AI 解读' }).click()
+  await page.getByRole('button', { name: 'AI 解读' }).click()
   const area = page.locator('.ai-prompt-area')
   await expect(area).toBeVisible()
   // textarea 的内容在 value 属性而非文本节点，用 toHaveValue（正则=子串匹配）

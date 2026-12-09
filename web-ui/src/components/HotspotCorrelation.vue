@@ -3,7 +3,7 @@
 // 红 = 同涨同跌（抱团），绿 = 跷跷板（资金轮动换手）。复用热点历史缓存，秒级出图。
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import echarts, { chartHeatNeutral, DOWN_COLOR, initChart, UP_COLOR, useChartRedraw } from '../echarts-setup'
+import echarts, { chartDown, chartHeatNeutral, chartUp, initChart, useChartRedraw } from '../echarts-setup'
 import { escapeHtml } from '../format'
 import { fetchHotspotCorrelation, formatError } from '../api'
 import LoadingState from './LoadingState.vue'
@@ -101,7 +101,7 @@ function render() {
         bottom: 0,
         text: ['同涨同跌', '跷跷板'],
         textStyle: { fontSize: 10 },
-        inRange: { color: [DOWN_COLOR, chartHeatNeutral(), UP_COLOR] },
+        inRange: { color: [chartDown(), chartHeatNeutral(), chartUp()] },
       },
       series: [
         {

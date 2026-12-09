@@ -111,10 +111,80 @@ export const useBacktestStore = defineStore('backtest', () => {
 
   const hasBars = computed(() => ohlcv.value.length >= 2)
 
+  /** 从请求里抽出数据窗口；任一日期缺失就返回 null（宁可不显示，也不编造）。 */
+  function windowOf(req: Record<string, unknown> | { start_date?: string; end_date?: string }): {
+    start: string
+    end: string
+  } | null {
+    const raw = req as { start_date?: unknown; end_date?: unknown }
+    const s = typeof raw.start_date === 'string' ? raw.start_date.trim() : ''
+    const e = typeof raw.end_date === 'string' ? raw.end_date.trim() : ''
+    if (!s || !e) return null
+    return { start: s, end: e }
+  }
+
+  /** 当前输入的数据窗口（未跑时也用于和已冻结的窗口比对）。
+   *
+   * 用途：用户跑完再改日期/K线，页面上「旧结果 + 新输入」并存。标注仍指向旧结果
+   * （这是对的），但必须提示"输入已变，结果可能过期"——否则用户会以为改完就生效了。
+   */
+  function liveWindow(bars: Array<{ date?: string; datetime?: string }>): {
+    start: string
+    end: string
+  } | null {
+    return windowOfOhlcv(bars)
+  }
+
+  /** 已冻结窗口与当前输入是否已不一致（不一致 = 结果可能过期）。
+   *
+   * 只比日期是不够的：用户把代码从 600519 改成 000001 时，K 线日期范围往往没变，
+   * 但标的已经换了，结果必然不对。所以同时比对「当前 K 线来源描述」——
+   * 它由 loadBars 写入（如 "SH:600519 DAY×800"），改代码后若重新取数就会变。
+   */
+  function isResultStale(
+    frozen: { start: string; end: string } | null,
+    live: { start: string; end: string } | null,
+    frozenSource?: string | null,
+    liveSource?: string | null,
+  ): boolean {
+    if (!frozen) return false
+    // 1) 标的/周期变了（loadBars 写入的来源描述变化）→ 一定过期
+    if (frozenSource && liveSource && frozenSource !== liveSource) return true
+    // 2) 同标的但 K 线日期范围变了 → 过期；任一侧拿不到窗口则不下结论（不误报）
+    if (!live) return false
+    return frozen.start !== live.start || frozen.end !== live.end
+  }
+
+  /** 从内联 K 线首尾取数据窗口（单标的页没有日期参数时的唯一真源）。 */
+  function windowOfOhlcv(
+    bars: Array<{ date?: string; datetime?: string }>,
+  ): { start: string; end: string } | null {
+    if (!bars || bars.length === 0) return null
+    const pick = (b: { date?: string; datetime?: string }) => (b.date ?? b.datetime ?? '').slice(0, 10)
+    const s = pick(bars[0])
+    const e = pick(bars[bars.length - 1])
+    if (!s || !e) return null
+    return { start: s, end: e }
+  }
+
   // ── 回测结果 ──────────────────────────────────────────────────────────────
   const result = ref<BacktestResult | null>(null)
   const running = ref(false)
   const error = ref<string>('')
+
+  /** 产生当前结果时所用的数据窗口（起止日期）。
+   *
+   * 为什么冻结：结果卡片上的「数据至 X」是对**这份结果**的注解。若它跟着
+   * 输入框实时值走，用户改一下结束日期，旧结果的标注就变了——标注跟着输入
+   * 跑等于没标注。成功才落、清空结果时一起清。
+   *
+   * ⚠ 全站约定见 docs/web-data-window.md（含 resultWindow / portfolioWindow /
+   *   optimizeWindow 的冻结时机差异、过期判定两维度、无日期时不编造）。
+   *   新增页面请先读那份文档，不要另发明一套。
+   */
+  const resultWindow = ref<{ start: string; end: string } | null>(null)
+  /** 产生当前结果时的 K 线来源描述（如 "SH:600519 DAY×800"），用于判断标的是否被换掉。 */
+  const resultSource = ref<string>('')
 
   /** 运行同步回测（内联 OHLCV）。 */
   async function run(req: Omit<BacktestRequest, 'ohlcv'>) {
@@ -127,9 +197,18 @@ export const useBacktestStore = defineStore('backtest', () => {
     try {
       const fullReq: BacktestRequest = { ...req, ohlcv: ohlcv.value }
       result.value = await runBacktest(fullReq)
+      // 冻结本次结果对应的数据窗口（只在成功时落，失败保持 null）。
+      // 单标的页走内联 OHLCV、请求里没有日期，退而从实际送出去的 K 线首尾取日期——
+      // 那才是这份结果真正用到的数据范围。
+      resultWindow.value =
+        windowOf(fullReq as unknown as Record<string, unknown>) ??
+        windowOfOhlcv(ohlcv.value)
+      resultSource.value = barsSource.value
     } catch (e) {
       error.value = formatError(e)
       result.value = null
+      resultWindow.value = null
+      resultSource.value = ''
     } finally {
       running.value = false
     }
@@ -138,6 +217,8 @@ export const useBacktestStore = defineStore('backtest', () => {
   function clearResult() {
     result.value = null
     error.value = ''
+    resultWindow.value = null
+    resultSource.value = ''
   }
 
   // ── 附加分析：Walk-Forward / 一条龙评估（v1.27） ─────────────────────────
@@ -207,6 +288,8 @@ export const useBacktestStore = defineStore('backtest', () => {
   // ── 组合回测（Phase 3） ───────────────────────────────────────────────────
   const portfolioResult = ref<PortfolioResult | null>(null)
   const portfolioRunning = ref(false)
+  /** 产生当前组合结果时所用的数据窗口（与单标的同语义，见 resultWindow）。 */
+  const portfolioWindow = ref<{ start: string; end: string } | null>(null)
 
   /** 提交组合回测后台任务并轮询直到完成。 */
   async function runPortfolio(req: PortfolioBacktestRequest) {
@@ -223,10 +306,12 @@ export const useBacktestStore = defineStore('backtest', () => {
         signal,
         300,
       )
+      portfolioWindow.value = windowOf(req as unknown as Record<string, unknown>)
     } catch (e) {
       if (isAbortError(e)) return
       error.value = formatError(e)
       portfolioResult.value = null
+      portfolioWindow.value = null
     } finally {
       portfolioRunning.value = false
     }
@@ -424,6 +509,17 @@ export const useBacktestStore = defineStore('backtest', () => {
     optimizeContext.value = { market: 'A', ...ctx }
   }
 
+  /** 寻优结果对应的数据窗口（**结果返回时**冻结）。
+   *
+   * 与 optimizeContext 的分工：
+   * - optimizeContext 在「取行情成功」那一刻冻结，用来拼「查看」按钮的 URL；
+   * - optimizeWindow 在「结果返回」那一刻冻结，用来标注「这份结果用的是哪段数据」。
+   * 两者可以不同：取行情与提交寻优之间用户可能改了日期，此时实际送出去的是
+   * 冻结的 ohlcv，而 context 记的是取数当时的日期。标注必须以后者为准——
+   * 与回测/组合页的 resultWindow / portfolioWindow 保持同一口径。
+   */
+  const optimizeWindow = ref<{ start: string; end: string } | null>(null)
+
   /** 提交寻优后台任务并轮询直到完成。 */
   async function runOptimize(req: OptimizeBacktestRequest) {
     const signal = newTaskSignal()
@@ -433,10 +529,13 @@ export const useBacktestStore = defineStore('backtest', () => {
     try {
       const { task_id } = await submitOptimizeTask(req)
       optimizeResult.value = await pollTask<OptimizeResult>(task_id, 180_000, '寻优', signal)
+      // 结果返回时冻结窗口：以实际送入的 ohlcv 为准（见 optimizeWindow 注释）
+      optimizeWindow.value = windowOfOhlcv(req.ohlcv ?? [])
     } catch (e) {
       if (isAbortError(e)) return
       error.value = formatError(e)
       optimizeResult.value = null
+      optimizeWindow.value = null
     } finally {
       optimizeRunning.value = false
     }
@@ -462,14 +561,17 @@ export const useBacktestStore = defineStore('backtest', () => {
         signal,
         500,
       )
+      optimizeWindow.value = windowOfOhlcv(req.ohlcv ?? [])
     } catch (e) {
       if (isAbortError(e)) return
       error.value = formatError(e)
       optimizeAllResult.value = null
+      optimizeWindow.value = null
     } finally {
       optimizeAllRunning.value = false
     }
   }
+
 
   return {
     // state
@@ -481,6 +583,7 @@ export const useBacktestStore = defineStore('backtest', () => {
     running,
     error,
     portfolioResult,
+    portfolioWindow,
     portfolioRunning,
     portfolioWfResult,
     portfolioWfRunning,
@@ -498,6 +601,11 @@ export const useBacktestStore = defineStore('backtest', () => {
     multiEvaluateError,
     optimizeResult,
     optimizeRunning,
+    resultWindow,
+    resultSource,
+    optimizeWindow,
+    liveWindow,
+    isResultStale,
     optimizeContext,
     optimizeAllResult,
     optimizeAllRunning,

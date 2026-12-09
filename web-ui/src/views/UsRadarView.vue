@@ -453,10 +453,10 @@ function why(section: string): string | undefined {
 .radar-main {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 20px;
   max-width: 1440px;
   margin: 0 auto;
-  padding: 20px 24px 40px;
+  padding: var(--page-pad);
 }
 .radar-foot {
   padding: 16px 24px 20px;
@@ -476,7 +476,7 @@ function why(section: string): string | undefined {
 }
 .radar-build {
   font-family: var(--font-mono);
-  letter-spacing: 0.16em;
+  letter-spacing: 0.01em;
 }
 .radar-state {
   display: flex;
@@ -501,7 +501,7 @@ function why(section: string): string | undefined {
 .radar-state-hint code {
   font-family: var(--font-mono);
   padding: 1px 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--bg-elevated);
 }
 

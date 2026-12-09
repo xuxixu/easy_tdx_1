@@ -162,8 +162,10 @@ function onSave() {
   max-height: 90vh;
   overflow: auto;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .ed-head {
   display: flex;

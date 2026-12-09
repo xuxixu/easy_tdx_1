@@ -161,7 +161,7 @@ const dayLabel = computed(() => {
           title="交易日（每个交易日收盘后约 16:15 生成数据）"
         />
         <button class="primary" :disabled="loading" @click="load">
-          {{ loading ? '采集中…' : '⟳ 采集数据' }}
+          {{ loading ? '采集中…' : '采集数据' }}
         </button>
       </div>
     </div>
@@ -390,7 +390,7 @@ const dayLabel = computed(() => {
 .ccpm-view {
   height: 100%;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -465,6 +465,8 @@ const dayLabel = computed(() => {
   margin-bottom: 12px;
   padding: 10px 14px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
@@ -508,7 +510,7 @@ const dayLabel = computed(() => {
   background: color-mix(in srgb, var(--up) 10%, transparent);
   border-radius: var(--radius);
   font-size: 12px;
-  color: var(--red, var(--up));
+  color: var(--up);
 }
 .err-tip {
   color: var(--text-dim);
@@ -573,6 +575,8 @@ const dayLabel = computed(() => {
   gap: 8px;
   padding: 6px 12px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   font-size: 12px;
@@ -644,6 +648,8 @@ const dayLabel = computed(() => {
 tfoot td {
   border-top: 1px solid var(--border);
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   font-weight: 600;
 }
 .up {
@@ -688,9 +694,47 @@ tfoot td {
   vertical-align: top;
   line-height: 1.6;
 }
-.edu-table th {
-  color: var(--text-dim);
-  font-weight: 600;
-  white-space: nowrap;
+@media (max-width: 900px) {
+  .ccpm-view {
+    padding: 14px;
+  }
+  .toolbar h2 {
+    font-size: 18px;
+  }
+  .controls {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    width: 100%;
+  }
+  .controls > * {
+    white-space: normal;
+  }
+  .inst-tabs {
+    flex-wrap: wrap;
+  }
+  .rank-table {
+    min-width: 760px;
+  }
+}
+
+@media (max-width: 640px) {
+  .ccpm-view {
+    padding: 12px;
+    gap: 10px;
+  }
+  .controls select,
+  .controls input[type='date'] {
+    width: 100%;
+  }
+  .controls > * {
+    flex: 1 1 140px;
+  }
+  .auto-date {
+    flex-basis: 100%;
+  }
+  .rank-table {
+    min-width: 680px;
+    font-size: 11.5px;
+  }
 }
 </style>

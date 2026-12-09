@@ -52,6 +52,9 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     actionTimeout: 15_000,
+    // 本地未跑 `npx playwright install` 时，可用系统 Chrome 跑用例：
+    //   PW_CHANNEL=chrome npx playwright test …（CI 保持默认自带 chromium）
+    ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}),
   },
   expect: {
     timeout: 20_000,

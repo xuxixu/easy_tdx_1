@@ -348,7 +348,7 @@ onMounted(() => loadIndex(activeIdx.value))
 .calendar-view {
   height: 100%;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -417,7 +417,7 @@ onMounted(() => loadIndex(activeIdx.value))
   display: inline-block;
   width: 12px;
   height: 12px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   margin: 0 1px;
 }
 .sw.u1 {
@@ -501,7 +501,7 @@ onMounted(() => loadIndex(activeIdx.value))
   min-height: 30px;
 }
 .day-cell {
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   display: flex;
   align-items: center;
   justify-content: center;

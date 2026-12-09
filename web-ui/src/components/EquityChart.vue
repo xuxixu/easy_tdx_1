@@ -4,7 +4,8 @@
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import echarts, { chartAxisColor, initChart, useChartRedraw } from '../echarts-setup'
+import echarts, { chartAccent, chartAxisColor, chartWarn, initChart, useChartRedraw } from '../echarts-setup'
+import { withAlpha } from '../theme'
 import { fmt2 } from '../format'
 import type { EquityPoint } from '../types'
 
@@ -68,7 +69,7 @@ function buildOption(): echarts.EChartsCoreOption {
         data: totals,
         smooth: false,
         symbol: 'none',
-        lineStyle: { width: 1.5, color: '#4a9eff' },
+        lineStyle: { width: 1.5, color: chartAccent() },
         areaStyle: { opacity: 0.1 },
       },
       {
@@ -77,8 +78,8 @@ function buildOption(): echarts.EChartsCoreOption {
         data: drawdowns,
         yAxisIndex: 1,
         symbol: 'none',
-        lineStyle: { width: 1, color: '#ef4146' },
-        areaStyle: { opacity: 0.15, color: '#ef4146' },
+        lineStyle: { width: 1, color: chartWarn() },
+        areaStyle: { opacity: 0.15, color: withAlpha(chartWarn(), 0.15) },
       },
     ],
   }

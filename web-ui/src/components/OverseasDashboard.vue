@@ -1142,6 +1142,8 @@ onBeforeUnmount(() => {
 .idx-card {
   flex: 0 0 250px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 8px 12px 6px;
@@ -1184,6 +1186,8 @@ onBeforeUnmount(() => {
   padding: 8px 12px;
   font-size: 13px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text);
@@ -1207,6 +1211,8 @@ onBeforeUnmount(() => {
   right: 0;
   z-index: 30;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   margin-top: 4px;
@@ -1274,7 +1280,7 @@ onBeforeUnmount(() => {
   font-size: var(--fs-xs);
   color: var(--warn);
   border: 1px solid var(--warn-line);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   padding: 1px 6px;
   white-space: nowrap;
 }
@@ -1315,7 +1321,7 @@ onBeforeUnmount(() => {
 .breadth-bar {
   display: flex;
   height: 10px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
   margin: 8px 0 6px;
 }
@@ -1449,12 +1455,12 @@ onBeforeUnmount(() => {
 .b-bar-wrap {
   height: 8px;
   background: var(--bg);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .b-bar {
   height: 100%;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   margin-left: auto;
 }
 .b-bar.up {
@@ -1521,7 +1527,7 @@ onBeforeUnmount(() => {
   font-size: var(--fs-xs);
   color: var(--warn);
   border: 1px solid var(--warn-line);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   padding: 1px 6px;
   white-space: nowrap;
 }

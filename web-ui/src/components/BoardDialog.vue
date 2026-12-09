@@ -345,6 +345,8 @@ function openMember(r: RankRow) {
   position: fixed;
   inset: 0;
   background: var(--overlay);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -353,12 +355,16 @@ function openMember(r: RankRow) {
 .dlg {
   width: min(1280px, 96vw);
   max-height: 94vh;
-  background: var(--bg-panel);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  position: relative;
 }
 .dlg-head {
   display: flex;
@@ -455,7 +461,7 @@ function openMember(r: RankRow) {
   gap: 6px;
   padding: 4px 6px;
   font-size: 12px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   cursor: pointer;
 }
 .member-row:hover {
@@ -515,5 +521,36 @@ function openMember(r: RankRow) {
 }
 .chart-msg.error {
   color: var(--up);
+}
+
+@media (max-width: 900px) {
+  .dlg-mask {
+    align-items: stretch;
+  }
+  .dlg {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+  }
+  .dlg-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .dlg-body {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .chart-area {
+    flex: none;
+    min-height: 320px;
+  }
+  .members-panel {
+    width: 100%;
+    max-height: 42dvh;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
 }
 </style>

@@ -110,7 +110,7 @@ async function onClearAll() {
     <main class="list-panel">
       <LoadingState v-if="loading" label="解读历史加载中…" compact :lines="3" />
       <div v-else-if="!items.length" class="empty">
-        暂无解读记录——到「单标的回测」页跑一次回测，点「🤖 AI 解读 → ✨ 直接解读」即可归档。
+        暂无解读记录——到「单标的回测」页跑一次回测，点「AI 解读 → 直接解读」即可归档。
       </div>
 
       <div v-for="it in items" :key="it.id" class="record" :class="{ open: expandedId === it.id }">
@@ -167,6 +167,8 @@ async function onClearAll() {
   flex-shrink: 0;
   padding: 20px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border-right: 1px solid var(--border);
   overflow-y: auto;
 }
@@ -186,7 +188,7 @@ async function onClearAll() {
   background: color-mix(in srgb, var(--up) 10%, transparent);
   border-radius: var(--radius);
   font-size: 12px;
-  color: var(--red, var(--up));
+  color: var(--up);
 }
 .list-panel {
   flex: 1;
@@ -204,6 +206,8 @@ async function onClearAll() {
   border-radius: var(--radius);
   margin-bottom: 8px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
 .record.open {
   border-color: var(--accent);
@@ -302,7 +306,7 @@ async function onClearAll() {
   padding: 5px 14px;
   background: transparent;
   border: 1px solid color-mix(in srgb, var(--up) 50%, transparent);
-  color: var(--red, var(--up));
+  color: var(--up);
   border-radius: var(--radius);
   cursor: pointer;
   font-size: 12px;
@@ -322,5 +326,35 @@ async function onClearAll() {
   border: 1px dashed var(--border);
   border-radius: var(--radius);
   padding: 8px 10px;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    flex-direction: column;
+    overflow: visible;
+  }
+  .side-panel {
+    width: 100%;
+    flex: none;
+    padding: 12px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .list-panel {
+    flex: none;
+    overflow: visible;
+    padding: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .record-head {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .r-title {
+    flex-basis: 100%;
+    order: -1;
+  }
 }
 </style>

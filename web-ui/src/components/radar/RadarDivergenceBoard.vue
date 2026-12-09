@@ -37,7 +37,7 @@ function pp(v: Num): string {
   <div class="rd-panel mb">
     <div class="dg-head">
       <span>板块内部分化异动检测 · DIVERGENCE WATCH</span>
-      <span v-if="firedCount > 0" class="dg-fired">⚡ {{ firedCount }} 组触发</span>
+      <span v-if="firedCount > 0" class="dg-fired">{{ firedCount }} 组触发</span>
       <span v-else class="rd-dim">本期无触发</span>
     </div>
 
@@ -75,7 +75,7 @@ function pp(v: Num): string {
             </td>
             <td :class="dirCls(r.spread2)">{{ pp(r.spread2) }}</td>
             <td class="dg-state">
-              <span v-if="r.fired" class="rd-pill dg-pill">⚡ 触发·{{ r.direction }}</span>
+              <span v-if="r.fired" class="rd-pill dg-pill">触发·{{ r.direction }}</span>
               <span v-else class="rd-dim">—</span>
             </td>
           </tr>
@@ -103,7 +103,7 @@ function pp(v: Num): string {
   margin-bottom: 8px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .dg-fired {

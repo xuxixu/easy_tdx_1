@@ -119,6 +119,16 @@ class TestSelectBestHostSync:
         """节流窗口常量存在且为正（防回归：误改成 0 会关闭节流）。"""
         assert _FAILOVER_PING_THROTTLE_SEC > 0
 
+    def test_save_failure_does_not_block_switch(self) -> None:
+        """持久化失败不应把已选中的可用主机丢掉。"""
+        ping_fn = MagicMock(return_value=[("other", 0.01)])
+
+        def save_fn(_host: str) -> None:
+            raise PermissionError("config dir is read-only")
+
+        result = select_best_host_sync(["cur", "other"], ping_fn, save_fn, 7709, 1.0, "cur")
+        assert result == "other"
+
 
 # --------------------------------------------------------------------------- #
 # find_working_host_sync 单元逻辑（多 host 轮询直到验证通过）
@@ -138,6 +148,16 @@ class TestFindWorkingHostSync:
         save_fn.assert_called_once_with("mid")
         # 只测到通过那台为止（slow 未被测试）
         assert try_fn.call_count == 2
+
+    def test_save_failure_keeps_working_host(self) -> None:
+        """配置落盘失败不能被当成主机失败，否则会返回 None 并丢数据。"""
+        ranked = [("good", 0.01)]
+
+        def save_fn(_host: str) -> None:
+            raise PermissionError("config dir is read-only")
+
+        result = find_working_host_sync(ranked, MagicMock(return_value=True), save_fn, "cur")
+        assert result == "good"
 
     def test_skips_current_host(self) -> None:
         """跳过 current_host，不对其调用验证函数。"""

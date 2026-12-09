@@ -17,6 +17,12 @@ interface CompareItem {
 }
 
 const taskList = ref<TaskSummary[]>([])
+
+/** 从任务描述里提取数据区间（后端格式：策略 | 标的×根数 | 起~止）。 */
+function coverageOf(t: TaskSummary): string {
+  const m = (t.description ?? '').match(/\d{4}-\d{2}-\d{2}~\d{4}-\d{2}-\d{2}/)
+  return m ? m[0] : ''
+}
 const loading = ref(false)
 const error = ref('')
 const selectedIds = ref<Set<string>>(new Set())
@@ -124,7 +130,7 @@ watch(details, refreshItems, { deep: true })
         <button class="refresh-btn" :disabled="loading" @click="loadTasks">
           {{ loading ? '加载中…' : '刷新列表' }}
         </button>
-        <p class="hint">勾选 2-4 个已完成的回测任务进行对比：</p>
+        <p class="hint">勾选 2-4 个已完成的回测任务进行对比（右侧数字为该任务的数据截止日；回测走协议取数，与本地 vipdoc 新鲜度无关）：</p>
         <div v-if="taskList.length === 0" class="empty">暂无已完成的任务</div>
         <div v-for="t in taskList" :key="t.task_id" class="task-item">
           <label class="check">
@@ -137,6 +143,10 @@ watch(details, refreshItems, { deep: true })
             <span class="task-desc">{{ t.description || t.task_id.slice(0, 8) }}</span>
           </label>
           <span class="task-right">
+            <!-- 每个任务的数据截止日：对比结论只对它自己的那段行情成立 -->
+            <span v-if="coverageOf(t)" class="task-cover" :title="'数据区间 ' + coverageOf(t)">
+              {{ coverageOf(t).split('~')[1] }}
+            </span>
             <span class="task-meta">{{ t.elapsed.toFixed(1) }}s</span>
             <button
               class="del-btn"
@@ -182,8 +192,11 @@ watch(details, refreshItems, { deep: true })
   width: 320px;
   flex-shrink: 0;
   background: var(--bg-panel);
-  border-right: 1px solid var(--border);
-  padding: 16px;
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-right: 1px solid var(--hairline);
+  box-shadow: 8px 0 24px color-mix(in srgb, var(--desktop) 30%, transparent);
+  padding: 18px 16px;
   overflow-y: auto;
 }
 .panel-section h3 {
@@ -240,6 +253,16 @@ watch(details, refreshItems, { deep: true })
   gap: 6px;
   flex-shrink: 0;
 }
+/* 数据截止日：中性灰标签，只陈述事实，不表达"新鲜/过期" */
+.task-cover {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
 .del-btn {
   padding: 1px 7px;
   font-size: 11px;
@@ -256,7 +279,7 @@ watch(details, refreshItems, { deep: true })
 .report-panel {
   flex: 1;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
 }
 .placeholder {
   display: flex;
@@ -276,6 +299,8 @@ watch(details, refreshItems, { deep: true })
 }
 .report-section {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 14px 16px;
@@ -310,6 +335,20 @@ watch(details, refreshItems, { deep: true })
     min-height: 420px;
     height: auto;
     padding: 48px 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .config-panel,
+  .report-panel {
+    padding: 12px;
+  }
+  .task-item {
+    flex-wrap: wrap;
+  }
+  .task-right {
+    width: 100%;
+    justify-content: flex-end;
   }
 }
 </style>

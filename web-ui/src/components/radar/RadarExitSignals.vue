@@ -151,7 +151,7 @@ const cards = computed<Card[]>(() => {
 .card-en {
   font-family: var(--font-mono);
   font-size: 9px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .card-hint {
@@ -177,7 +177,7 @@ const cards = computed<Card[]>(() => {
   gap: 5px;
   padding: 3px 6px;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--bg) 60%, transparent);
   font-family: var(--font-mono);
   font-size: 10px;

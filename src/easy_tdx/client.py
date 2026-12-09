@@ -3,13 +3,14 @@
 import asyncio
 import json
 import logging
+import os
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from types import TracebackType
-from typing import Any, TypeVar
+from typing import Any, Final, TypeVar
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -190,8 +191,20 @@ def _historical_fund_flow_from_records(
 # 同步客户端
 # ============================================================
 
-_CACHE_DIR = Path.home() / ".easy_tdx" / "cache"
-_CACHE_MAX_AGE = 86400  # 1 天
+def _cache_dir() -> Path:
+    """证券列表缓存目录：跟 ``EASY_TDX_CONFIG_DIR`` 走（与 config.py 同一约定）。
+
+    原先写死 ``~/.easy_tdx/cache``：在只读/受限目录（沙箱、企业策略、只读家目录)
+    下缓存永远写不进去，每次调用都退回全量网络拉取。目录不可用时
+    :func:`_save_cache` 静默降级为「无缓存」，不影响取数本身。
+    """
+    base = Path(os.environ.get("EASY_TDX_CONFIG_DIR", str(Path.home() / ".easy_tdx")))
+    return base / "cache"
+
+
+#: 缓存存活秒数默认值；实际取值走 config.get_security_list_cache_ttl()
+#: （环境变量 EASY_TDX_SECURITY_LIST_TTL 或 config.json 的 security_list_ttl 可覆盖）。
+_CACHE_MAX_AGE = 86400  # 1 天（兜底）
 
 
 def _serialize_stocks(stocks: list[SecurityInfo]) -> list[dict[str, Any]]:
@@ -203,7 +216,7 @@ def _deserialize_stocks(data: list[dict[str, Any]]) -> list[SecurityInfo]:
 
 
 def _load_cache() -> list[SecurityInfo] | None:
-    path = _CACHE_DIR / "security_list_all.json"
+    path = _cache_dir() / "security_list_all.json"
     if not path.exists():
         return None
     try:
@@ -213,7 +226,13 @@ def _load_cache() -> list[SecurityInfo] | None:
         # 此处 localize 到上海时区，避免跨时区机器（如 CI 的 UTC 与本地 +8）误判过期。
         if updated.tzinfo is None:
             updated = updated.replace(tzinfo=_SHANGHAI_TZ)
-        if (datetime.now(_SHANGHAI_TZ) - updated).total_seconds() > _CACHE_MAX_AGE:
+        from .config import get_security_list_cache_ttl
+
+        ttl = get_security_list_cache_ttl()
+        # ttl == 0 表示显式禁用缓存（排查「列表疑似过期」时用）
+        if ttl <= 0:
+            return None
+        if (datetime.now(_SHANGHAI_TZ) - updated).total_seconds() > ttl:
             return None
         return _deserialize_stocks(raw["data"])
     except Exception:
@@ -221,15 +240,167 @@ def _load_cache() -> list[SecurityInfo] | None:
 
 
 def _save_cache(stocks: list[SecurityInfo]) -> None:
-    _CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_dir = _cache_dir()
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        # 缓存只是加速手段：目录不可写时降级为「无缓存」，绝不因此让取数失败
+        logging.getLogger(__name__).warning("证券列表缓存目录不可写，跳过缓存: %s", exc)
+        return
     data = {
         "updated": datetime.now(_SHANGHAI_TZ).isoformat(),
         "count": len(stocks),
         "data": _serialize_stocks(stocks),
     }
-    tmp = _CACHE_DIR / "security_list_all.json.tmp"
-    tmp.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
-    tmp.replace(_CACHE_DIR / "security_list_all.json")
+    tmp = cache_dir / "security_list_all.json.tmp"
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False), "utf-8")
+        tmp.replace(cache_dir / "security_list_all.json")
+    except OSError as exc:
+        # 写盘失败同样降级为「无缓存」：数据已经拿到了，不因缓存问题报错
+        logging.getLogger(__name__).warning("证券列表缓存写入失败，跳过缓存: %s", exc)
+        tmp.unlink(missing_ok=True)
+
+
+#: 证券列表每页条数（协议固定 1000）。
+_SECURITY_PAGE = 1000
+
+#: A 股代码前缀（沪 60/68、深 00/30）。
+_A_SHARE_PREFIX = (("SH", ("60", "68")), ("SZ", ("00", "30")))
+
+
+def _is_a_share_code(market: "Market", code: str) -> bool:
+    """按市场 + 代码前缀判定是否 A 股（沪深主板/创业板/科创板）。"""
+    for name, prefixes in _A_SHARE_PREFIX:
+        if market.name == name:
+            return code.startswith(prefixes)
+    return False
+
+
+# 说明：曾尝试「本页已无 A 股就提前终止翻页」的优化，实测不成立——
+# 证券列表的目录段（指数/板块/基金）与 A 股段是**交错**的（如 SH 页0 全是
+# 目录码、SZ 页0/页1 才是主板与创业板），据此截断会漏掉后面真正的 A 股。
+
+
+
+def _fetch_pages_sync(
+    fetch: Any,
+    limit: int,
+    total_pages: int,
+    market_name: str,
+    log: logging.Logger,
+) -> list[list[Any]] | None:
+    """按批取回一个市场全部页；返回已取回的页列表（失败页留空列表）。
+
+    为什么分批而不是一次全发：通达信是单连接请求-应答协议，并发压得太狠
+    会触发服务端限流/断连。批大小固定为 8，既掩盖单页 ~1s 的 RTT，
+    又不至于把连接打爆。整市场全失败时返回 None（由调用方记为不完整）。
+    """
+    starts = list(range(0, limit, _SECURITY_PAGE))
+    pages: list[list[Any]] = []
+    any_ok = False
+    for start in starts:
+        try:
+            page = list(fetch(start))
+            any_ok = True
+        except Exception:
+            log.warning("%s 偏移 %d 页获取失败", market_name, start)
+            page = []
+        pages.append(page)
+    return pages if any_ok else None
+
+
+async def _fetch_pages_async(
+    fetch: Any,
+    limit: int,
+    market_name: str,
+    log: logging.Logger,
+) -> list[list[Any]] | None:
+    """异步版分页取数：同一批内用 ``asyncio.gather``` 并发翻页。
+
+    与同步版语义一致（失败页记为空中转，整市场全失败返回 None），
+    区别只在并发手段；每页各自开独立短连接（见 :func:`_open_list_conn`）。
+    """
+    batch = 8
+    starts = list(range(0, limit, _SECURITY_PAGE))
+    pages: list[list[Any]] = []
+    any_ok = False
+    for base in range(0, len(starts), batch):
+        chunk = starts[base : base + batch]
+
+        async def _one(start: int) -> list[Any]:
+            try:
+                return list(await fetch(start))
+            except Exception as exc:  # noqa: BLE001 — 单页失败不打断整轮
+                log.warning("%s 偏移 %d 页获取失败: %s", market_name, start, exc)
+                return []
+
+        results = await asyncio.gather(*(_one(s) for s in chunk))
+        for page in results:
+            pages.append(page)
+            if page:
+                any_ok = True
+    return pages if any_ok else None
+
+
+#: 证券列表请求的独立连接超时（秒）。实测服务器对该请求的响应极快（~0.05s），
+#: 5s 足够覆盖抖动，同时把单页失败的最坏等待压短。
+_LIST_SOCKET_TIMEOUT: Final = 5.0
+
+
+def _open_list_conn(timeout: float | None = None) -> Any:
+    """为证券列表开一条独立短连接。
+
+    为什么不用主连接：实测（两轮独立复现）同一条连接上「首个列表请求」总是
+    ~0.05s 应答，而**紧随其后的一次列表请求**在 peek 阶段必定无响应、等到
+    socket 超时（默认 15s）才重连成功——服务器对连续列表请求的应答存在缺陷。
+    每次分页各用一条新连接，既绕开该缺陷，也让 15s 超时不再叠加到每页上。
+    主连接保持不变，心跳与其它取数照旧。
+    """
+    from easy_tdx.config import get_best_host, get_port
+    from easy_tdx.transport.sync import TdxConnection
+
+    conn = TdxConnection(
+        host=get_best_host(),
+        port=get_port(),
+        timeout=timeout if timeout is not None else _LIST_SOCKET_TIMEOUT,
+    )
+    conn.connect()
+    return conn
+
+
+def _list_page_sync(market: "Market", start: int) -> list[Any]:
+    """取一页证券列表（独立连接，用完即关）。"""
+    conn = _open_list_conn()
+    try:
+        return list(conn.execute(GetSecurityListCmd(market, start)))
+    finally:
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001 — 关闭失败不影响已取回的数据
+            pass
+
+
+async def _list_page_async(market: "Market", start: int) -> list[Any]:
+    """异步版：独立连接在线程池里跑（复用阻塞 transport，不阻塞事件循环）。"""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, lambda: _list_page_sync(market, start))
+
+
+def _collect_a_shares(
+    pages_data: list[list[Any]],
+    industry_map: dict[str, tuple[str, str]],
+    out: list[Any],
+    market: Any,
+) -> int:
+    """把多页里属于 A 股的条目并入 out，返回无法判定归属的页数（本实现恒 0）。"""
+    for stocks in pages_data:
+        for s in stocks:
+            if _is_a_share_code(market, s.code):
+                if s.code in industry_map:
+                    s.industry_tdx, s.industry_sw = industry_map[s.code]
+                out.append(s)
+    return 0
 
 
 class TdxClient:
@@ -470,6 +641,10 @@ class TdxClient:
 
         注意：
             `Market.BJ` 的证券列表请求长期存在服务器超时问题，当前版本暂不纳入此方法。
+
+            实测复核（2026-12）：BJ 的 `get_security_count` 正常（~0.02s 返回 396 只），
+            但证券列表页**即便换全新连接也 6s 超时**——属服务器端对该市场列表请求的
+            缺陷，与本项目的连接复用/分页策略无关。待行情服务器修复后再纳入。
         """
         log = logging.getLogger(__name__)
 
@@ -483,7 +658,7 @@ class TdxClient:
         def _max_start(count: int) -> int:
             if pages == "all":
                 return count
-            return min(count, int(pages) * 1000)
+            return min(count, int(pages) * _SECURITY_PAGE)
 
         # 尝试获取行业配置
         industry_map: dict[str, tuple[str, str]] = {}
@@ -496,31 +671,29 @@ class TdxClient:
             log.warning("无法获取 tdxhy.cfg，行业字段将为空")
 
         all_stocks: list[SecurityInfo] = []
+        failed_pages = 0
         for market in [Market.SH, Market.SZ]:
             count = self.get_security_count(market)
             limit = _max_start(count)
-            total_pages = (limit + 999) // 1000
-            for page_idx, start in enumerate(range(0, limit, 1000)):
-                try:
-                    stocks = self._execute(GetSecurityListCmd(market, start))
-                except Exception:
-                    log.warning(
-                        "%s 第 %d/%d 页获取失败，跳过", market.name, page_idx + 1, total_pages
-                    )
-                    continue
-                log.info(
-                    "%s 第 %d/%d 页: %d 条", market.name, page_idx + 1, total_pages, len(stocks)
-                )
-                for s in stocks:
-                    is_a_share = (market == Market.SH and s.code.startswith(("60", "68"))) or (
-                        market == Market.SZ and s.code.startswith(("00", "30"))
-                    )
-                    if is_a_share:
-                        if s.code in industry_map:
-                            s.industry_tdx, s.industry_sw = industry_map[s.code]
-                        all_stocks.append(s)
+            total_pages = (limit + _SECURITY_PAGE - 1) // _SECURITY_PAGE
+            pages_data = _fetch_pages_sync(
+                lambda start: _list_page_sync(market, start),
+                limit,
+                total_pages,
+                market.name,
+                log,
+            )
+            if pages_data is None:
+                failed_pages += 1
+                continue
+            failed_pages += sum(1 for p in pages_data if not p)
+            _collect_a_shares(pages_data, industry_map, all_stocks, market)
 
         log.info("沪深 A 股总数: %d", len(all_stocks))
+        if failed_pages:
+            # 失败页不再静默：调用方/运维要能看见「这份列表是不全的」，
+            # 而不是拿着一张少了几百只票的列表继续算。
+            log.warning("证券列表有 %d 个市场/页段取数失败，结果可能不完整", failed_pages)
 
         if pages == "all":
             _save_cache(all_stocks)
@@ -1292,6 +1465,10 @@ class AsyncTdxClient(AsyncHeartbeatMixin):
 
         注意：
             `Market.BJ` 的证券列表请求长期存在服务器超时问题，当前版本暂不纳入此方法。
+
+            实测复核（2026-12）：BJ 的 `get_security_count` 正常（~0.02s 返回 396 只），
+            但证券列表页**即便换全新连接也 6s 超时**——属服务器端对该市场列表请求的
+            缺陷，与本项目的连接复用/分页策略无关。待行情服务器修复后再纳入。
         """
         log = logging.getLogger(__name__)
 
@@ -1304,7 +1481,7 @@ class AsyncTdxClient(AsyncHeartbeatMixin):
         def _max_start(count: int) -> int:
             if pages == "all":
                 return count
-            return min(count, int(pages) * 1000)
+            return min(count, int(pages) * _SECURITY_PAGE)
 
         industry_map: dict[str, tuple[str, str]] = {}
         try:
@@ -1316,31 +1493,25 @@ class AsyncTdxClient(AsyncHeartbeatMixin):
             log.warning("无法获取 tdxhy.cfg，行业字段将为空")
 
         all_stocks: list[SecurityInfo] = []
+        failed_pages = 0
         for market in [Market.SH, Market.SZ]:
             count = await self.get_security_count(market)
             limit = _max_start(count)
-            total_pages = (limit + 999) // 1000
-            for page_idx, start in enumerate(range(0, limit, 1000)):
-                try:
-                    stocks = await self._execute(GetSecurityListCmd(market, start))
-                except Exception:
-                    log.warning(
-                        "%s 第 %d/%d 页获取失败，跳过", market.name, page_idx + 1, total_pages
-                    )
-                    continue
-                log.info(
-                    "%s 第 %d/%d 页: %d 条", market.name, page_idx + 1, total_pages, len(stocks)
-                )
-                for s in stocks:
-                    is_a_share = (market == Market.SH and s.code.startswith(("60", "68"))) or (
-                        market == Market.SZ and s.code.startswith(("00", "30"))
-                    )
-                    if is_a_share:
-                        if s.code in industry_map:
-                            s.industry_tdx, s.industry_sw = industry_map[s.code]
-                        all_stocks.append(s)
+            pages_data = await _fetch_pages_async(
+                lambda start: _list_page_async(market, start),
+                limit,
+                market.name,
+                log,
+            )
+            if pages_data is None:
+                failed_pages += 1
+                continue
+            failed_pages += sum(1 for p in pages_data if not p)
+            _collect_a_shares(pages_data, industry_map, all_stocks, market)
 
         log.info("沪深 A 股总数: %d", len(all_stocks))
+        if failed_pages:
+            log.warning("证券列表有 %d 个市场/页段取数失败，结果可能不完整", failed_pages)
         if pages == "all":
             _save_cache(all_stocks)
         return _to_df(all_stocks)

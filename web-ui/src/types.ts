@@ -453,6 +453,8 @@ export interface SignalScanResult {
   sell_count: number
   error_count: number
   elapsed: number
+  /** 数据截止日（各行实际取到的最新 bar 日期）；取不到为空 */
+  data_date?: string | null
 }
 
 // ── 多策略组合回测（资金分仓，POST /api/v1/backtest/multi-strategy/run/async） ──
@@ -502,6 +504,36 @@ export interface ServerSwitchResult {
   ok: boolean
   host: string
   message: string
+}
+
+// ── 富途桌面端 WebAPI（GET/PUT /api/v1/futu/*） ─────────────────────────────
+
+/** 富途接入状态；AppKey 已打码，不回传完整值。 */
+export interface FutuStatus {
+  enabled: boolean
+  configured: boolean
+  active: boolean
+  app_key_masked: string
+  base_url: string
+  /** 配置来源：env / settings / none */
+  source: string
+  error: string | null
+}
+
+/** 保存富途配置的请求体。 */
+export interface FutuConfigUpdate {
+  /** 留空表示沿用后端已保存的 AppKey。 */
+  app_key?: string
+  /** 留空表示沿用后端已保存的地址。 */
+  base_url?: string
+  enabled: boolean
+}
+
+/** 富途连接自检结果。 */
+export interface FutuTestResult {
+  ok: boolean
+  message: string
+  elapsed_ms: number | null
 }
 
 /** GET /meta 的响应：应用元信息（版本号，WebUI 品牌区展示）。 */

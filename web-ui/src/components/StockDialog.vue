@@ -657,6 +657,8 @@ function gotoOptimize() {
   position: fixed;
   inset: 0;
   background: var(--overlay);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -665,12 +667,16 @@ function gotoOptimize() {
 .dlg {
   width: min(1280px, 96vw);
   max-height: 94vh;
-  background: var(--bg-panel);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  position: relative;
 }
 .dlg-head {
   display: flex;
@@ -789,7 +795,7 @@ function gotoOptimize() {
   top: 2px;
   bottom: 2px;
   opacity: 0.18;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 .vol-bar.ask {
   background: var(--up);
@@ -867,5 +873,32 @@ function gotoOptimize() {
   background: var(--warn-soft);
   padding: 8px 12px;
   border-radius: var(--radius);
+}
+
+@media (max-width: 900px) {
+  .dlg-mask {
+    align-items: stretch;
+  }
+  .dlg {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+  }
+  .dlg-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .dlg-body {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .depth {
+    width: 100%;
+    flex: none;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
 }
 </style>

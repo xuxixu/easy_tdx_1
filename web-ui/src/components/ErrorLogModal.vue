@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// 全局异常弹窗：顶栏 🐛 图标唤起。展示 errors.ts 捕获到的全部异常，
+// 全局异常弹窗：顶栏异常图标唤起。展示 errors.ts 捕获到的全部异常，
 // 支持按来源筛选、单条/全部复制、清空。
 //
 // 交互取的是「开发工具」的路子而不是「弹窗表单」的路子：默认逐条折叠，
 // 只显示时间 + 来源 + 首行消息，展开才出堆栈——异常一多时列表仍然可读。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
+import AppIcon from './AppIcon.vue'
 import {
   KIND_LABEL_TEXT,
   clearErrors,
@@ -80,12 +81,12 @@ async function copy(text: string, okMsg: string) {
 }
 
 function copyOne(x: CapturedError) {
-  void copy(formatOne(x), `✓ 已复制这条异常（${kindLabel(x.kind)}）`)
+  void copy(formatOne(x), `已复制这条异常（${kindLabel(x.kind)}）`)
 }
 
 function copyAll() {
   if (shown.value.length === 0) return
-  void copy(formatAll(shown.value), `✓ 已复制全部 ${shown.value.length} 条异常`)
+  void copy(formatAll(shown.value), `已复制全部 ${shown.value.length} 条异常`)
 }
 
 function onClear() {
@@ -94,7 +95,7 @@ function onClear() {
   if (!window.confirm(`确定清空全部 ${n} 条异常记录？（清空后无法恢复）`)) return
   clearErrors()
   expanded.value = []
-  hint.value = `✓ 已清空 ${n} 条`
+  hint.value = `已清空 ${n} 条`
 }
 
 function onKey(e: KeyboardEvent) {
@@ -111,7 +112,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   <div class="modal-overlay" @click.self="emit('close')">
     <div class="modal">
       <h3>
-        🐛 全局异常
+        <AppIcon name="bug" :size="17" />
+        全局异常
         <span class="count">共 {{ errors.length }} 条<span v-if="errorUnread"> · 未读 {{ errorUnread }}</span></span>
       </h3>
       <p class="modal-desc">
@@ -138,7 +140,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </div>
 
       <div class="list">
-        <p v-if="!errors.length" class="empty">✅ 暂无异常记录</p>
+        <p v-if="!errors.length" class="empty">暂无异常记录</p>
         <p v-else-if="!shown.length" class="empty">该来源下没有记录</p>
 
         <div
@@ -175,39 +177,47 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   position: fixed;
   inset: 0;
   background: var(--overlay);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 12px;
   z-index: 1150;
 }
 .modal {
-  background: var(--bg-panel);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 20px;
-  width: 720px;
+  border-radius: var(--radius-lg);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--shadow);
+  padding: 18px;
+  width: min(720px, 100%);
   max-width: 94vw;
+  max-height: 90dvh;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  overflow: hidden;
   box-shadow: 0 16px 48px var(--shadow);
 }
 .modal h3 {
-  font-size: 15px;
+  font-size: var(--fs-md);
   font-weight: 600;
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
 }
 .count {
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   font-weight: 400;
   color: var(--text-dim);
 }
 .modal-desc {
-  font-size: 12px;
-  color: var(--text-dim);
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  line-height: 1.55;
 }
 .toolbar {
   display: flex;
@@ -219,11 +229,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .filters {
   display: flex;
   gap: 4px;
+  flex-wrap: wrap;
 }
 .chip {
-  padding: 3px 10px;
-  font-size: 11.5px;
-  border-radius: 20px;
+  height: 24px;
+  padding: 0 9px;
+  font-size: var(--fs-xs);
+  border-radius: var(--radius-xs);
   background: transparent;
   border: 1px solid var(--border);
   color: var(--text-muted);
@@ -241,11 +253,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   gap: 6px;
 }
 .ghost {
-  font-size: 12px;
-  padding: 4px 12px;
+  font-size: var(--fs-sm);
+  padding: 0 12px;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
 }
 .ghost.danger:hover:not(:disabled) {
@@ -261,9 +273,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   padding-right: 2px;
 }
 .empty {
-  padding: 22px 0;
+  padding: 28px 0;
   text-align: center;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--text-dim);
 }
 .item {
@@ -283,7 +295,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   border-left-color: var(--accent);
 }
 .k-vue {
-  border-left-color: var(--good);
+  border-left-color: var(--accent);
 }
 .row1 {
   display: flex;
@@ -294,18 +306,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .row1:hover {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
 .time {
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--text-dim);
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 .badge {
   flex-shrink: 0;
   padding: 1px 6px;
-  font-size: 10.5px;
-  border-radius: 3px;
+  font-size: var(--fs-2xs);
+  border-radius: var(--radius-xs);
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   color: var(--text-muted);
 }
@@ -318,7 +335,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .msg {
   flex: 1;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -326,9 +343,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 .mini {
   flex-shrink: 0;
-  padding: 2px 8px;
-  font-size: 11px;
-  border-radius: 4px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: var(--fs-xs);
+  border-radius: var(--radius-xs);
   background: transparent;
   border: 1px solid var(--border);
   color: var(--text-muted);
@@ -338,7 +356,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   border-top: 1px solid var(--border);
 }
 .frame {
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--text-dim);
   word-break: break-all;
 }
@@ -357,12 +375,42 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   color: var(--text-muted);
 }
 .hint {
-  font-size: 12px;
-  color: var(--good);
+  font-size: var(--fs-sm);
+  color: var(--accent);
 }
 .modal-actions {
   display: flex;
   justify-content: flex-end;
   margin-top: 4px;
+}
+.modal-actions .ghost {
+  padding: 0 16px;
+}
+
+@media (max-width: 640px) {
+  .modal {
+    max-width: 100%;
+    max-height: 92dvh;
+    padding: 14px;
+  }
+  .list {
+    max-height: 56dvh;
+  }
+  .row1 {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .msg {
+    flex-basis: 100%;
+    white-space: normal;
+    line-height: 1.45;
+  }
+  .toolbar {
+    align-items: flex-start;
+  }
+  .ops {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 </style>

@@ -5,6 +5,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import DataWindowBadge from '../components/DataWindowBadge.vue'
 import GradeBadge from '../components/GradeBadge.vue'
 import OptimizeHeatmap from '../components/OptimizeHeatmap.vue'
 import OptimizeResultTable from '../components/OptimizeResultTable.vue'
@@ -90,6 +91,23 @@ const EXECUTIONS: { value: ExecutionMode; label: string }[] = [
 
 const selectedStrategy = computed(
   () => store.strategies.find((s) => s.name === strategy.value) ?? null,
+)
+
+/** 结果对应的数据窗口：用**结果返回时冻结**的窗口（store.optimizeWindow）。
+ *  不再读输入框：否则用户改一下日期，旧结果的「数据至 X」会跟着变。
+ *  与回测/组合页的 resultWindow / portfolioWindow 同一口径。 */
+const dataWindow = computed(() => {
+  const w = store.optimizeWindow
+  if (!store.optimizeResult && !store.optimizeAllResult) return null
+  if (!w) return null
+  return { range: `${w.start}~${w.end}`, bars: '' }
+})
+
+/** 当前输入是否已偏离寻优结果所用的冻结窗口（偏离 = 结果可能过期）。 */
+const dataStale = computed(() =>
+  dataWindow.value
+    ? store.isResultStale(store.optimizeWindow, store.liveWindow(store.ohlcv))
+    : false,
 )
 
 onMounted(async () => {
@@ -195,6 +213,7 @@ async function onRunAll() {
  * 且不能读组件 ref，否则切走再回 /optimize 时排名还在但上下文已丢失。 */
 function buildBacktestQuery(strategyName: string, params: Record<string, number | string>) {
   const ctx = store.optimizeContext
+
   return {
     strategy: strategyName,
     params: JSON.stringify(params),
@@ -324,6 +343,16 @@ const rankingGrades = computed<GradeResult[]>(() =>
 
     <main class="report-panel">
       <div v-if="store.error" class="error-banner">⚠ {{ store.error }}</div>
+
+      <!-- 数据窗口：寻优结论只对实际取到的这段行情成立（走协议取数，不读本地 vipdoc） -->
+      <DataWindowBadge
+        v-if="store.optimizeResult || store.optimizeAllResult"
+        :coverage="dataWindow?.range"
+        :bars="dataWindow?.bars"
+        :stale="dataStale"
+        show-when-empty
+        source="寻优行情来自通达信协议实时取数（不读本地 vipdoc，因此与涨停生态的新鲜度口径不同）"
+      />
 
       <div
         v-if="!store.optimizeResult && !store.optimizeAllResult && !store.optimizeRunning && !store.optimizeAllRunning && !store.error"
@@ -464,8 +493,11 @@ const rankingGrades = computed<GradeResult[]>(() =>
   width: 320px;
   flex-shrink: 0;
   background: var(--bg-panel);
-  border-right: 1px solid var(--border);
-  padding: 16px;
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-right: 1px solid var(--hairline);
+  box-shadow: 8px 0 24px color-mix(in srgb, var(--desktop) 30%, transparent);
+  padding: 18px 16px;
   overflow-y: auto;
 }
 .panel-section {
@@ -534,7 +566,7 @@ const rankingGrades = computed<GradeResult[]>(() =>
 .report-panel {
   flex: 1;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
 }
 .placeholder {
   display: flex;
@@ -554,6 +586,8 @@ const rankingGrades = computed<GradeResult[]>(() =>
 }
 .report-section {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 14px 16px;
@@ -619,6 +653,8 @@ const rankingGrades = computed<GradeResult[]>(() =>
   position: sticky;
   top: 0;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
 .num {
   text-align: right;
@@ -670,6 +706,16 @@ const rankingGrades = computed<GradeResult[]>(() =>
     min-height: 420px;
     height: auto;
     padding: 48px 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .config-panel,
+  .report-panel {
+    padding: 12px;
+  }
+  .best-summary {
+    flex-wrap: wrap;
   }
 }
 </style>

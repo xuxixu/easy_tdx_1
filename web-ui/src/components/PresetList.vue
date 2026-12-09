@@ -52,7 +52,7 @@ function setPeriods(field: 'maPeriods' | 'rsiPeriods', text: string) {
       <div class="p-head">
         <span class="p-name">{{ p.name }}</span>
         <span class="p-kind">{{ p.kind === 'overlay' ? '主图' : '副图' }}</span>
-        <span class="p-lock" title="预置公式锁定，只可调参数">🔒 锁定</span>
+        <span class="p-lock" title="预置公式锁定，只可调参数">锁定</span>
       </div>
 
       <div v-if="p.id === 'ma'" class="f-row">
@@ -194,7 +194,7 @@ function setPeriods(field: 'maPeriods' | 'rsiPeriods', text: string) {
   font-size: 11px;
   padding: 1px 8px;
   border: 1px solid var(--accent);
-  border-radius: 10px;
+  border-radius: var(--radius);
   color: var(--accent);
 }
 .p-lock {

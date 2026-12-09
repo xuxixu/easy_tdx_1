@@ -219,7 +219,7 @@ function statusCls(s: string): string {
 }
 .win-head b {
   font-size: 9.5px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.01em;
   color: var(--text-muted);
 }
 .scroll {
@@ -234,7 +234,7 @@ function statusCls(s: string): string {
 }
 .st .rd-table th {
   font-size: 9px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.01em;
 }
 .strong {
   font-weight: 700;
@@ -276,7 +276,7 @@ function statusCls(s: string): string {
   margin-bottom: 8px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .lg-auto {
@@ -298,13 +298,13 @@ function statusCls(s: string): string {
   gap: 8px;
   padding: 5px 10px;
   border: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--bg) 40%, transparent);
   font-size: 10.5px;
 }
 .lg-mark {
   padding: 1px 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 700;
@@ -354,7 +354,7 @@ function statusCls(s: string): string {
   margin-bottom: 8px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .findings {

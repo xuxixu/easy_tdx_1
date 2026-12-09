@@ -183,23 +183,23 @@ function fmtCapm(v: number, fmt: string): string {
   color: var(--up);
 }
 .neg {
-  color: var(--good);
+  color: var(--down);
 }
 .badge {
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 10px;
+  font-size: var(--fs-sm);
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
   font-weight: 600;
 }
 .badge-ok {
-  background: color-mix(in srgb, var(--good) 15%, transparent);
-  color: var(--good);
-  border: 1px solid var(--good);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .badge-warn {
-  background: color-mix(in srgb, var(--up) 12%, transparent);
-  color: var(--up);
-  border: 1px solid var(--up);
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1px solid var(--warn-line);
 }
 .score-components {
   display: grid;
@@ -225,13 +225,13 @@ function fmtCapm(v: number, fmt: string): string {
   flex: 1;
   height: 6px;
   background: var(--bg);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
 }
 .comp-fill {
   height: 100%;
   background: var(--accent, var(--accent));
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
 }
 .comp-value {
   width: 28px;
@@ -291,7 +291,7 @@ function fmtCapm(v: number, fmt: string): string {
   flex-shrink: 0;
 }
 .check-list li.ok .check-mark {
-  color: var(--good);
+  color: var(--accent);
 }
 .check-list li.bad .check-mark {
   color: var(--up);

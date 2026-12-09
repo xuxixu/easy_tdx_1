@@ -7,14 +7,9 @@
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import echarts, {
-  DOWN_COLOR,
-  chartAxisColor,
-  initChart,
-  UP_COLOR,
-  useChartRedraw,
-} from '../echarts-setup'
+import echarts, { chartAxisColor, chartDown, chartUp, initChart, useChartRedraw } from '../echarts-setup'
 import { fetchKlineOption, formatError } from '../api'
+import { themeHex } from '../theme'
 import {
   DEFAULT_INDICATOR_PARAMS,
   loadCustoms,
@@ -145,7 +140,7 @@ async function doRefreshServer(seq: number, bars: Bar[], key: string) {
       {
         bars: bars.map((b) => ({ datetime: b.datetime, open: b.open, high: b.high, low: b.low, close: b.close, vol: b.vol })),
         items,
-        axis_color: currentTheme.value.vars['--border'] ?? '#2a2e3a',
+        axis_color: themeHex('--border', '#2a2e3a'),
       },
       indAbort.signal,
     )
@@ -260,7 +255,7 @@ function render() {
           if (typeof point !== 'number' || !Number.isFinite(point)) return point
           return {
             value: point,
-            itemStyle: { color: point >= 0 ? UP_COLOR : DOWN_COLOR },
+            itemStyle: { color: point >= 0 ? chartUp() : chartDown() },
           }
         }),
       }
@@ -286,7 +281,7 @@ function makeTooltipFormatter(bars: Bar[]) {
     const headDate = intraday ? b.datetime.slice(0, 16).replace('T', ' ').slice(5) : b.datetime.slice(0, 10)
     const prevClose = i > 0 ? bars[i - 1].close : (props.preClose ?? b.open)
     const pct = prevClose > 0 ? ((b.close / prevClose - 1) * 100) : null
-    const color = b.close >= b.open ? UP_COLOR : DOWN_COLOR
+    const color = b.close >= b.open ? chartUp() : chartDown()
     const pctText = pct === null ? '-' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`
     const volText = props.volUnitShares ? fmtVolShares(b.vol) : fmtVol(b.vol)
     const head = [
@@ -352,6 +347,11 @@ watch(() => [props.preClose, props.volUnitShares], render)
 .stock-kline {
   width: 100%;
   height: clamp(360px, 46vh, 520px);
+}
+@media (max-width: 640px) {
+  .stock-kline {
+    height: 320px;
+  }
 }
 .ind-err {
   padding: 4px 0;

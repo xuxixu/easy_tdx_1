@@ -76,7 +76,7 @@ defineProps<{ d: DriversBlock }>()
   font-family: var(--font-mono);
   font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
   color: var(--rd-amber);
 }
 .scroll {
@@ -91,7 +91,7 @@ defineProps<{ d: DriversBlock }>()
 }
 .drv .rd-table th {
   font-size: 9px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.01em;
 }
 .drv .rd-table td {
   padding: 9px 8px;

@@ -247,7 +247,7 @@ defineExpose({ loadBars, loading })
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   padding: 1px 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
 }
 .seg {
   display: inline-flex;
@@ -280,6 +280,8 @@ defineExpose({ loadBars, loading })
   right: 0;
   z-index: 30;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   margin-top: 4px;

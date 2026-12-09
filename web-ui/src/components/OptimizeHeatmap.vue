@@ -3,7 +3,7 @@
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import echarts, { chartHeatNeutral, DOWN_COLOR, initChart, UP_COLOR, useChartRedraw } from '../echarts-setup'
+import echarts, { chartDown, chartHeatNeutral, chartUp, initChart, useChartRedraw } from '../echarts-setup'
 import { escapeHtml } from '../format'
 import type { OptimizeHeatmap } from '../types'
 
@@ -49,7 +49,7 @@ function buildOption(): echarts.EChartsCoreOption {
       left: 'center',
       bottom: 0,
       formatter: (v: number) => `${(v * 100).toFixed(2)}%`,
-      inRange: { color: [DOWN_COLOR, chartHeatNeutral(), UP_COLOR] }, // 绿(低)→中性→红(高)
+      inRange: { color: [chartDown(), chartHeatNeutral(), chartUp()] }, // 绿(低)→中性→红(高)
     },
     series: [
       {

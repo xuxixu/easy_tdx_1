@@ -246,6 +246,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         mock_mode=mock_mode,
     )
 
+    # --- 富途桌面端 WebAPI（港美股主数据源；失败只记日志，继续走 TDX 扩展栈） ---
+    app.state.futu_client = None
+    try:
+        from easy_tdx.web.futu_runtime import attach_futu_client
+
+        attach_futu_client(app)
+    except Exception:
+        logger.warning("富途行情接入失败 — 港美股继续走 TDX 扩展栈", exc_info=True)
+
     # --- 自定义策略类型装配（SQLite 定义 → 全局注册表，失败只记日志） ---
     try:
         from easy_tdx.web.custom_strategies import load_custom_types
@@ -294,7 +303,26 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     except Exception:
         logger.warning("RadarRebuilder 启动失败 — 雷达沿用静态快照", exc_info=True)
 
+    # --- vipdoc 日线库定时增量刷新器（收盘后补齐当天数据，离线功能保鲜） ---
+    app.state.vipdoc_refresher = None
+    try:
+        from easy_tdx.web.vipdoc_refresher import VipdocRefresher
+
+        refresher = VipdocRefresher()
+        refresher.start()
+        app.state.vipdoc_refresher = refresher
+    except Exception:
+        logger.warning("VipdocRefresher 启动失败 — 离线数据沿用现状", exc_info=True)
+
     yield
+
+    # --- 停止 vipdoc 刷新器 ---
+    vr = getattr(app.state, "vipdoc_refresher", None)
+    if vr is not None:
+        try:
+            await vr.stop()
+        except Exception:
+            logger.warning("VipdocRefresher stop failed", exc_info=True)
 
     # --- 停止美股观测雷达重建器 ---
     rb_svc = getattr(app.state, "radar_rebuilder", None)
@@ -457,6 +485,7 @@ def _create_app(
     from easy_tdx.web.routers.ex_market import router as ex_market_router
     from easy_tdx.web.routers.finance import router as finance_router
     from easy_tdx.web.routers.formula import router as formula_router
+    from easy_tdx.web.routers.futu import router as futu_router
     from easy_tdx.web.routers.indicator import router as indicator_router
     from easy_tdx.web.routers.llm import router as llm_router
     from easy_tdx.web.routers.mac_data import router as mac_data_router
@@ -506,6 +535,8 @@ def _create_app(
     app.include_router(strategy_types_router, prefix="/api/v1")
     # 服务器设置路由（列出/测速/切换 TDX host）
     app.include_router(server_router, prefix="/api/v1")
+    # 富途桌面端接入配置路由（AppKey 配置 / 热更新 / 连接自检）
+    app.include_router(futu_router, prefix="/api/v1")
     # LLM 配置与对话路由（AI 设置页 / AI 解读直连，无行情依赖）
     app.include_router(llm_router, prefix="/api/v1")
     # 自选股路由（SQLite 持久化，纯 CRUD，不依赖行情连接）

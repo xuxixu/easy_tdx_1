@@ -5,7 +5,8 @@
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import echarts, { chartAxisColor, initChart, useChartRedraw } from '../echarts-setup'
+import echarts, { chartAccent, chartAxisColor, chartText, initChart, useChartRedraw } from '../echarts-setup'
+import { withAlpha } from '../theme'
 
 const props = defineProps<{
   /** 四维分值（0~100，50 为中性）。 */
@@ -34,7 +35,7 @@ function render() {
         radius: '62%',
         center: ['50%', '52%'],
         splitNumber: 4,
-        axisName: { color: '#8b919e', fontSize: 11 },
+        axisName: { color: chartText(), fontSize: 11 },
         splitLine: { lineStyle: { color: chartAxisColor() } },
         splitArea: { show: false },
         axisLine: { lineStyle: { color: chartAxisColor() } },
@@ -47,9 +48,9 @@ function render() {
           data: [
             {
               value: [v.profit, v.volume, v.momentum, v.trend],
-              itemStyle: { color: '#4a9eff' },
-              lineStyle: { color: '#4a9eff', width: 1.5 },
-              areaStyle: { color: 'rgba(74,158,255,0.22)' },
+              itemStyle: { color: chartAccent() },
+              lineStyle: { color: chartAccent(), width: 1.5 },
+              areaStyle: { color: withAlpha(chartAccent(), 0.22) },
             },
           ],
         },

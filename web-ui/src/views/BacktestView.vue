@@ -11,6 +11,7 @@ import EquityChart from '../components/EquityChart.vue'
 import EvaluatePanel from '../components/EvaluatePanel.vue'
 import GradeDetails from '../components/GradeDetails.vue'
 import KlineChart from '../components/KlineChart.vue'
+import DataWindowBadge from '../components/DataWindowBadge.vue'
 import LoadingState from '../components/LoadingState.vue'
 import MetricTable from '../components/MetricTable.vue'
 import StrategyPicker from '../components/StrategyPicker.vue'
@@ -47,6 +48,33 @@ function isoDaysFromNow(days: number): string {
 }
 const startDate = ref('2020-01-06')
 const endDate = ref(isoDaysFromNow(0))
+
+const dataWindow = computed(() => {
+  if (!store.result) return null
+  const w = store.resultWindow
+  if (!w) return null
+  return { range: `${w.start}~${w.end}`, bars: '' }
+})
+
+/** 当前输入是否已偏离这份结果的冻结窗口（偏离 = 结果可能过期）。 */
+/** 结果是否已过期：既看「输入框里的日期」，也看「当前已取的 K 线」，
+ *  任一维度与冻结窗口不符就提示。只比 K 线不够——用户改了日期但没重新取数时，
+ *  页面上输入的日期已经不指向这份结果了。
+ *  （约定见 docs/web-data-window.md 的「规则二」） */
+const dataStale = computed(() => {
+  const frozen = store.resultWindow
+  if (!dataWindow.value || !frozen) return false
+  const inputStart = startDate.value?.trim()
+  const inputEnd = endDate.value?.trim()
+  if (inputStart && inputStart !== frozen.start) return true
+  if (inputEnd && inputEnd !== frozen.end) return true
+  return store.isResultStale(
+    frozen,
+    store.liveWindow(store.ohlcv),
+    store.resultSource,
+    store.barsSource,
+  )
+})
 
 // 表单状态（v-model 给子组件）
 const strategy = ref('ma_cross')
@@ -373,6 +401,15 @@ const aiTip = computed(() =>
     <!-- 右栏：报告 -->
     <main class="report-panel">
       <div v-if="store.error" class="error-banner">⚠ {{ store.error }}</div>
+      <!-- 数据窗口：回测结论只对实际取到的这段行情成立（走协议取数，不读本地 vipdoc） -->
+      <DataWindowBadge
+        v-if="store.result"
+        :coverage="dataWindow?.range"
+        :bars="dataWindow?.bars"
+        :stale="dataStale"
+        show-when-empty
+        source="回测行情来自通达信协议实时取数（不读本地 vipdoc，与涨停生态的新鲜度口径不同）"
+      />
 
       <div v-if="!store.result && !store.running && !store.error" class="placeholder">
         <div class="ph-card">
@@ -388,8 +425,8 @@ const aiTip = computed(() =>
 
       <div v-if="store.result" class="report-content">
         <div class="result-toolbar">
-          <button class="ghost" @click="openSaveForm">💾 保存策略</button>
-          <button class="ghost" @click="showAiModal = true">🤖 AI 解读</button>
+          <button class="ghost" @click="openSaveForm">保存策略</button>
+          <button class="ghost" @click="showAiModal = true">AI 解读</button>
           <span v-if="saveMsg" class="save-msg">{{ saveMsg }}</span>
         </div>
 
@@ -509,8 +546,11 @@ const aiTip = computed(() =>
   width: 320px;
   flex-shrink: 0;
   background: var(--bg-panel);
-  border-right: 1px solid var(--border);
-  padding: 16px;
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-right: 1px solid var(--hairline);
+  box-shadow: 8px 0 24px color-mix(in srgb, var(--desktop) 30%, transparent);
+  padding: 18px 16px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -591,7 +631,7 @@ const aiTip = computed(() =>
 .report-panel {
   flex: 1;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
 }
 .placeholder {
   display: flex;
@@ -608,7 +648,7 @@ const aiTip = computed(() =>
   max-width: 420px;
   padding: 30px 34px;
   border: 1px dashed var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
 }
 .ph-title {
   font-size: 15px;
@@ -644,6 +684,8 @@ const aiTip = computed(() =>
 }
 .report-section {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 14px 16px;
@@ -715,8 +757,10 @@ const aiTip = computed(() =>
 }
 .modal {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 20px;
   width: 380px;
   max-width: 90vw;
@@ -788,5 +832,43 @@ const aiTip = computed(() =>
 .modal-actions .ghost:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+@media (max-width: 1000px) {
+  .backtest-view {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .config-panel {
+    width: 100%;
+    flex: none;
+    overflow: visible;
+    padding: 12px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .report-panel {
+    flex: none;
+    min-height: 520px;
+    overflow: visible;
+    padding: 12px;
+  }
+  .placeholder {
+    min-height: 420px;
+  }
+}
+
+@media (max-width: 640px) {
+  .config-panel,
+  .report-panel {
+    padding: 12px;
+  }
+  .modal {
+    width: calc(100vw - 24px);
+    max-height: 88dvh;
+  }
+  .modal-actions {
+    flex-wrap: wrap;
+  }
 }
 </style>

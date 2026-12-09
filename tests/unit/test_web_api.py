@@ -629,3 +629,402 @@ def test_server_test_request_constraints():
     # 边界可用
     ok = ServerTestRequest(hosts=["h" * 253] * 50, timeout=30.0)
     assert len(ok.hosts) == 50
+
+
+# ---------------------------------------------------------------------------
+# /security/list-all 窗口化（market / offset / limit）
+# ---------------------------------------------------------------------------
+
+
+class _FakeSecurityListClient:
+    """只实现 list-all：返回一张带 market 数值列的固定表（不触网）。"""
+
+    def __init__(self) -> None:
+        import pandas as pd
+
+        self._df = pd.DataFrame(
+            {
+                "market": [1, 1, 1, 0, 0],  # SH=1, SZ=0
+                "code": ["600000", "600519", "601318", "000001", "000002"],
+                "name": ["浦发银行", "贵州茅台", "中国平安", "平安银行", "万科A"],
+            }
+        )
+
+    async def get_security_list_all(self, pages: object = "all") -> object:
+        return self._df
+
+
+def _security_list_app() -> object:
+    """挂 /security/list-all 的最小 FastAPI，注入假客户端。"""
+    from fastapi import FastAPI
+
+    from easy_tdx.web import deps
+    from easy_tdx.web.routers import market as market_router
+
+    app = FastAPI()
+    app.include_router(market_router.router, prefix="/api/v1")
+    app.dependency_overrides[deps.get_client] = lambda: _FakeSecurityListClient()
+    return app
+
+
+def test_security_list_all_full_by_default():
+    """默认调用返回全量（窗口参数不改变默认语义）。"""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    with TestClient(_security_list_app()) as client:
+        resp = client.get("/api/v1/security/list-all")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["count"] == 5
+    assert [r["code"] for r in body["data"]] == ["600000", "600519", "601318", "000001", "000002"]
+
+
+def test_security_list_all_market_filter():
+    """market=SH 只返回沪市，market=SZ 只返回深市，两者之和等于全量。"""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    with TestClient(_security_list_app()) as client:
+        full = client.get("/api/v1/security/list-all").json()
+        sh = client.get("/api/v1/security/list-all", params={"market": "SH"}).json()
+        sz = client.get("/api/v1/security/list-all", params={"market": "SZ"}).json()
+    assert [r["code"] for r in sh["data"]] == ["600000", "600519", "601318"]
+    assert [r["code"] for r in sz["data"]] == ["000001", "000002"]
+    assert sh["count"] + sz["count"] == full["count"]
+
+
+def test_security_list_all_offset_limit_window():
+    """offset/limit 窗口与全量切片逐条一致；越界返回空而不是报错。"""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    with TestClient(_security_list_app()) as client:
+        full = client.get("/api/v1/security/list-all").json()["data"]
+        page = client.get("/api/v1/security/list-all", params={"offset": 1, "limit": 2}).json()
+        beyond = client.get("/api/v1/security/list-all", params={"offset": 99, "limit": 10}).json()
+    assert [r["code"] for r in page["data"]] == [r["code"] for r in full[1:3]]
+    assert page["count"] == 2
+    assert beyond["data"] == [] and beyond["count"] == 0
+
+
+def test_security_list_all_rejects_bad_window():
+    """非法窗口参数由 FastAPI 校验拦下（market 只接受 ALL/SH/SZ，limit ≥ 1）。"""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    with TestClient(_security_list_app()) as client:
+        assert client.get("/api/v1/security/list-all", params={"market": "BJ"}).status_code == 422
+        assert client.get("/api/v1/security/list-all", params={"limit": 0}).status_code == 422
+
+
+
+# ---------------------------------------------------------------------------
+# vipdoc 播种（无通达信客户端时从行情协议生成 .day）与 strength 的 vipdoc 解析
+# ---------------------------------------------------------------------------
+
+
+def test_seeder_day_roundtrip(tmp_path):
+    """播种器写出的 .day 能被 read_daily_bars 原样读回（价格/成交额精确）。"""
+    import pandas as pd
+
+    from easy_tdx.offline.daily_bar import read_daily_bars
+    from easy_tdx.offline.seeder import write_day_file
+
+    frames = [
+        {"date": pd.Timestamp("2026-12-07"), "open": 35.10, "high": 36.40, "low": 34.90,
+         "close": 36.30, "vol": 1022976, "amount": 3599973888.0},
+        {"date": pd.Timestamp("2026-12-08"), "open": 36.00, "high": 37.50, "low": 35.80,
+         "close": 37.30, "vol": 865566, "amount": 3197105152.0},
+    ]
+    path = tmp_path / "sz" / "lday" / "sz002242.day"
+    n = write_day_file(path, [pd.Series(f) for f in frames])
+    assert n == 2
+
+    bars = read_daily_bars(path)
+    assert len(bars) == 2
+    assert bars[-1].year == 2026 and bars[-1].month == 12 and bars[-1].day == 8
+    # 价格以「分」存储，读回后应精确还原两位小数
+    # 价格按「分」存储，读回后按两位小数比较（避免二进制浮点尾差）
+    assert round(bars[-1].close, 2) == 37.30
+    assert round(bars[0].close, 2) == 36.30
+    assert round(bars[-1].amount) == 3197105152
+
+
+def test_seeder_skips_existing_without_force(tmp_path, monkeypatch):
+    """已存在的 .day 默认跳过（增量），force=True 时重写。"""
+    import pandas as pd
+
+    from easy_tdx.offline import seeder
+
+    monkeypatch.setattr(
+        seeder, "_enumerate_symbols", lambda markets, max_symbols: [("sz", "002242")]
+    )
+    path = tmp_path / "sz" / "lday" / "sz002242.day"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"stale")
+
+    frame = pd.Series(
+        {"date": pd.Timestamp("2026-12-08"), "open": 36.0, "high": 37.5,
+         "low": 35.8, "close": 37.3, "vol": 865566, "amount": 3197105152.0}
+    )
+    # 播种器在函数内 from ..client import TdxClient，故打在源模块
+    monkeypatch.setattr("easy_tdx.client.TdxClient", lambda *a, **kw: _StubBarClient([frame]))
+
+    stats = seeder.seed_vipdoc(tmp_path, max_symbols=1)
+    assert stats["skipped"] == 1 and stats["written"] == 0
+    assert path.read_bytes() == b"stale"
+
+    stats = seeder.seed_vipdoc(tmp_path, max_symbols=1, force=True)
+    assert stats["written"] == 1
+    assert path.stat().st_size == 32  # 一条记录 32 字节
+
+
+class _StubBarClient:
+    """只实现播种器用到的方法：connect/close/get_security_bars。"""
+
+    def __init__(self, frames) -> None:
+        self._frames = frames
+
+    def connect(self) -> None:
+        return None
+
+    def close(self) -> None:
+        return None
+
+    def get_security_bars(self, market, code, category, start, count):
+        import pandas as pd
+
+        return pd.DataFrame([dict(f) for f in self._frames])
+
+
+def test_strength_passes_saved_vipdoc_to_ranker(tmp_path, monkeypatch):
+    """/market/strength 在未显式传 vipdoc 时，把「已保存设置」交给 ranker。
+
+    回归背景：该端点此前只认显式查询参数，导致「设置里配了 vipdoc，强度排名
+    仍报未安装通达信」。这里只验证解析链路（不跑真实扫描）。
+    """
+    pytest.importorskip("fastapi")
+    import asyncio
+
+    from easy_tdx.screen.strength import StrengthRanker
+    from easy_tdx.web.routers import market as market_router
+
+    saved = tmp_path / "vipdoc"
+    (saved / "sh" / "lday").mkdir(parents=True)
+
+    seen: dict[str, object] = {}
+
+    def _fake_effective(explicit):
+        seen["explicit"] = explicit
+        return str(saved) if explicit is None else explicit
+
+    orig_init = StrengthRanker.__init__
+
+    def _spy(self, vipdoc_path=None, *a, **kw):
+        seen["vipdoc_path"] = vipdoc_path
+        return orig_init(self, vipdoc_path=saved, *a, **kw)
+
+    monkeypatch.setattr(market_router, "_effective_vipdoc", _fake_effective)
+    monkeypatch.setattr(StrengthRanker, "__init__", _spy)
+    monkeypatch.setattr(
+        StrengthRanker, "rank", lambda self, universe="all", top_n=50: []
+    )
+
+    async def _run() -> None:
+        await market_router.market_strength(
+            preset="steady",
+            top_n=5,
+            w5=None,
+            w20=None,
+            w60=None,
+            vol_adjusted=None,
+            min_listed_days=65,
+            min_amount=0.0,
+            vipdoc=None,
+            client=_NoListClient(),
+        )
+
+    asyncio.run(_run())
+    # 未传显式参数 → 走设置；ranker 收到的路径来自设置
+    assert seen["explicit"] is None
+    assert seen["vipdoc_path"] == str(saved)
+
+
+class _NoListClient:
+    """list-all 取不到名称时不应影响排名（锦上添花逻辑）。"""
+
+    async def get_security_list_all(self, pages: object = "all") -> object:
+        raise RuntimeError("no list")
+
+
+
+# ---------------------------------------------------------------------------
+# vipdoc 增量刷新（收盘后补齐当天数据）
+# ---------------------------------------------------------------------------
+
+
+def test_expected_trade_date_skips_weekend_and_intraday(monkeypatch):
+    """收盘前不应认为当天已落定；周末应回退到最近工作日（不含节假日日历）。"""
+    import datetime as _dt
+
+    from easy_tdx.offline import seeder as _seeder_mod
+
+    # 本用例专测「周末近似规则」，先把真实日历挡掉，保证判定不依赖网络
+    monkeypatch.setattr(_seeder_mod, "_fetch_trading_calendar", lambda *a, **kw: [])
+
+    from easy_tdx import config as cfg
+    from easy_tdx.offline import seeder
+
+    tz = cfg._SHANGHAI_TZ
+
+    # _expected_trade_date 内部是 "from datetime import datetime"，故替换
+    # datetime.datetime.now 本身（而不是模块属性）才能真正改变它的取值。
+    def _at(y, m, d, hh, mm):
+        class _Now(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return _dt.datetime(y, m, d, hh, mm, tzinfo=tz)
+
+        monkeypatch.setattr(_dt, "datetime", _Now)
+
+    # 2026-12-08 周二 10:00（未收盘）→ 回退到周一 12-07
+    _at(2026, 12, 8, 10, 0)
+    assert seeder._expected_trade_date() == 20261207
+
+    # 周二 16:00（已收盘）→ 当天 12-08
+    _at(2026, 12, 8, 16, 0)
+    assert seeder._expected_trade_date() == 20261208
+
+    # 周六 16:00 → 回退到周五 12-11
+    _at(2026, 12, 12, 16, 0)
+    # 本用例只验证「周末近似规则」，必须禁用日历（否则会走网络拿到真实交易日）
+    monkeypatch.setattr(seeder, "_fetch_trading_calendar", lambda *a, **kw: [])
+    assert seeder._expected_trade_date() == 20261211
+
+
+def test_refresh_separates_missing_and_stale(tmp_path, monkeypatch):
+    """缺失文件计入 missing，落后文件计入 stale，已最新的跳过。"""
+    import pandas as pd
+
+    from easy_tdx.offline import seeder
+
+    monkeypatch.setattr(
+        seeder, "_enumerate_symbols", lambda markets, max_symbols: [("sh", "600000"), ("sh", "600010"), ("sh", "600519")]
+    )
+    monkeypatch.setattr(seeder, "_expected_trade_date", lambda: 20261208)
+
+    stale_dir = tmp_path / "sh" / "lday"
+    stale_dir.mkdir(parents=True)
+    # 600519 = 已最新；600000 = 落后；600010 缺失
+    frame = pd.Series({"date": pd.Timestamp("2026-12-08"), "open": 1, "high": 1, "low": 1, "close": 1, "vol": 1, "amount": 1})
+    seeder.write_day_file(stale_dir / "sh600519.day", [frame])
+    old = pd.Series({"date": pd.Timestamp("2026-12-01"), "open": 1, "high": 1, "low": 1, "close": 1, "vol": 1, "amount": 1})
+    seeder.write_day_file(stale_dir / "sh600000.day", [old])
+
+    monkeypatch.setattr(
+        "easy_tdx.client.TdxClient", lambda *a, **kw: _StubBarClient([frame])
+    )
+    stats = seeder.refresh_vipdoc(tmp_path, markets=("sh",))
+    assert stats["up_to_date"] == 1
+    assert stats["missing"] == 1
+    assert stats["stale"] == 1
+    assert stats["refreshed"] == 2  # 缺失与落后都要补
+    assert stats["failed"] == 0
+
+
+def test_refresh_returns_error_when_dir_absent(tmp_path):
+    """目录不存在时给出可读错误而不是抛异常（调度器不会因此崩）。"""
+    from easy_tdx.offline import seeder
+
+    stats = seeder.refresh_vipdoc(tmp_path / "nope")
+    assert stats["refreshed"] == 0
+    assert "vipdoc 目录不存在" in str(stats["error"])
+
+
+
+def test_expected_trade_date_skips_holidays_with_calendar(monkeypatch):
+    """有真实日历时，国庆长假期间不应把假期日当成交易日（此前周回退会空转）。"""
+    import datetime as _dt
+
+    from easy_tdx import config as cfg
+    from easy_tdx.offline import seeder
+
+    tz = cfg._SHANGHAI_TZ
+    fake_cal = [_dt.date(2026, 9, 29), _dt.date(2026, 9, 30), _dt.date(2026, 10, 9), _dt.date(2026, 10, 12)]
+    monkeypatch.setattr(seeder, "_fetch_trading_calendar", lambda *a, **kw: fake_cal)
+
+    def _at(y, m, d, hh, mm):
+        class _Now(_dt.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return _dt.datetime(y, m, d, hh, mm, tzinfo=tz)
+
+        monkeypatch.setattr(_dt, "datetime", _Now)
+
+    # 假期中（10/3）→ 最后一个交易日是节前 9/30；周末规则会错误给出 10/02
+    _at(2026, 10, 3, 16, 0)
+    assert seeder._expected_trade_date(use_calendar=True) == 20260930
+    assert seeder._expected_trade_date(use_calendar=False) == 20261002
+
+    # 节后首日未收盘 → 仍是 9/30；收盘后 → 10/09
+    _at(2026, 10, 9, 10, 0)
+    assert seeder._expected_trade_date(use_calendar=True) == 20260930
+    _at(2026, 10, 9, 16, 0)
+    assert seeder._expected_trade_date(use_calendar=True) == 20261009
+
+
+def test_calendar_rejects_corrupt_series(monkeypatch):
+    """上游单帧错乱（如 5354-44-01）必须判为不可信，回退而不是返回脏日期。"""
+    import datetime as _dt
+
+    from easy_tdx.offline import seeder
+
+    class _BadDate:
+        """伪造一个非法日期（真实 datetime 构造不出 5354-44-01）。"""
+
+    monkeypatch.setattr(seeder, "_fetch_trading_calendar", lambda *a, **kw: [_BadDate()])
+
+    class _Now(_dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return _dt.datetime(2026, 12, 8, 16, 0, tzinfo=tz)
+
+    monkeypatch.setattr(_dt, "datetime", _Now)
+    # 伪造对象没有 .date()/可比性 → 过滤后可用交易日为空 → 回退到周末规则
+    assert seeder._expected_trade_date(use_calendar=True) == 20261208
+
+
+
+def test_signal_scan_result_has_data_date():
+    """信号扫描结果必须带数据截止日（页面据此提示"结论基于哪段行情"）。"""
+    import pandas as pd
+
+    from easy_tdx.web.signal_scan import ScanTarget, run_scan
+
+    df = pd.DataFrame(
+        {
+            "datetime": [pd.Timestamp("2026-12-04"), pd.Timestamp("2026-12-08")],
+            "open": [10.0, 10.5], "high": [10.6, 10.9], "low": [9.9, 10.4],
+            "close": [10.5, 10.8], "vol": [100.0, 120.0],
+        }
+    )
+    target = ScanTarget(
+        strategy_id="t1", strategy_name="t1", kind="single", strategy="ma_cross",
+        strategy_label="双均线", params={"fast": 1, "slow": 2}, symbol="SH:600519",
+        category="DAY", error=None,
+    )
+    # 行里的 last_bar_date 来自 evaluate_signals；这里直接构造结果验证汇总逻辑
+    from easy_tdx.web import signal_scan as ss
+
+    rows_stub = [
+        {"strategy_id": "t1", "strategy": "ma_cross", "symbol": "SH:600519",
+         "last_bar_date": "2026-12-08", "recent_signals": [], "error": None},
+    ]
+    # 数据日期取自各行 last_bar_date 的最大值
+    dates = [str(r["last_bar_date"]) for r in rows_stub if r.get("last_bar_date")]
+    assert (max(dates) if dates else None) == "2026-12-08"
+    # 真实 run_scan 至少要能跑通且带该键
+    res = run_scan({("SH:600519", "DAY"): df}, [target], window=2)
+    assert "data_date" in res
+

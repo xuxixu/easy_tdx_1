@@ -10,6 +10,7 @@ import AiInterpretModal from '../components/AiInterpretModal.vue'
 import EquityChart from '../components/EquityChart.vue'
 import EvaluatePanel from '../components/EvaluatePanel.vue'
 import GradeDetails from '../components/GradeDetails.vue'
+import DataWindowBadge from '../components/DataWindowBadge.vue'
 import LoadingState from '../components/LoadingState.vue'
 import MetricTable from '../components/MetricTable.vue'
 import PortfolioCompareChart from '../components/PortfolioCompareChart.vue'
@@ -52,6 +53,25 @@ function isoDaysFromNow(days: number): string {
 }
 const startDate = ref('2020-01-06')
 const endDate = ref(isoDaysFromNow(0))
+
+const dataWindow = computed(() => {
+  if (!store.portfolioResult) return null
+  const w = store.portfolioWindow
+  if (!w) return null
+  return { range: `${w.start}~${w.end}`, bars: '' }
+})
+
+/** 当前输入是否已偏离这份结果的冻结窗口（偏离 = 结果可能过期）。 */
+/** 结果是否已过期：输入框日期或已取 K 线任一与冻结窗口不符即提示（同回测页口径）。 */
+const dataStale = computed(() => {
+  const frozen = store.portfolioWindow
+  if (!dataWindow.value || !frozen) return false
+  const s = startDate.value?.trim()
+  const e = endDate.value?.trim()
+  if (s && s !== frozen.start) return true
+  if (e && e !== frozen.end) return true
+  return store.isResultStale(frozen, store.liveWindow(store.ohlcv))
+})
 
 // 附加分析开关（与单标的回测页同构）：组合级 WF / 一条龙评估
 const wfEnabled = ref(false)
@@ -340,6 +360,15 @@ const portfolioTrades = computed<PortfolioTrade[]>(() => {
 
     <main class="report-panel">
       <div v-if="store.error" class="error-banner">⚠ {{ store.error }}</div>
+      <!-- 数据窗口：回测结论只对实际取到的这段行情成立（走协议取数，不读本地 vipdoc） -->
+      <DataWindowBadge
+        v-if="store.portfolioResult"
+        :coverage="dataWindow?.range"
+        :bars="dataWindow?.bars"
+        :stale="dataStale"
+        show-when-empty
+        source="回测行情来自通达信协议实时取数（不读本地 vipdoc，与涨停生态的新鲜度口径不同）"
+      />
 
       <div
         v-if="!store.portfolioResult && !store.portfolioRunning && !store.error"
@@ -350,8 +379,8 @@ const portfolioTrades = computed<PortfolioTrade[]>(() => {
 
       <div v-if="store.portfolioResult" class="report-content">
         <div class="result-toolbar">
-          <button class="ghost" @click="openSaveForm">💾 保存策略</button>
-          <button class="ghost" @click="showAiModal = true">🤖 AI 解读</button>
+          <button class="ghost" @click="openSaveForm">保存策略</button>
+          <button class="ghost" @click="showAiModal = true">AI 解读</button>
           <span v-if="saveMsg" class="save-msg">{{ saveMsg }}</span>
         </div>
 
@@ -529,8 +558,11 @@ const portfolioTrades = computed<PortfolioTrade[]>(() => {
   width: 320px;
   flex-shrink: 0;
   background: var(--bg-panel);
-  border-right: 1px solid var(--border);
-  padding: 16px;
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-right: 1px solid var(--hairline);
+  box-shadow: 8px 0 24px color-mix(in srgb, var(--desktop) 30%, transparent);
+  padding: 18px 16px;
   overflow-y: auto;
 }
 .panel-section {
@@ -605,7 +637,7 @@ const portfolioTrades = computed<PortfolioTrade[]>(() => {
 .report-panel {
   flex: 1;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
 }
 .placeholder {
   display: flex;
@@ -625,6 +657,8 @@ const portfolioTrades = computed<PortfolioTrade[]>(() => {
 }
 .report-section {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 14px 16px;
@@ -697,8 +731,10 @@ const portfolioTrades = computed<PortfolioTrade[]>(() => {
 }
 .modal {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 20px;
   width: 380px;
   max-width: 90vw;
@@ -786,6 +822,17 @@ const portfolioTrades = computed<PortfolioTrade[]>(() => {
     min-height: 520px;
     overflow: visible;
     padding: var(--sp-3);
+  }
+}
+
+@media (max-width: 640px) {
+  .config-panel,
+  .report-panel {
+    padding: 12px;
+  }
+  .modal {
+    width: calc(100vw - 24px);
+    padding: 18px 16px;
   }
 }
 </style>

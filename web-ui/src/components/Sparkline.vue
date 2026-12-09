@@ -4,6 +4,9 @@
 
 import { computed } from 'vue'
 
+import { chartDown, chartText, chartUp } from '../echarts-setup'
+import { withAlpha } from '../theme'
+
 const props = defineProps<{
   /** 分时价格序列。 */
   prices: number[]
@@ -45,15 +48,15 @@ const geom = computed(() => {
         :y1="geom.baseY"
         :x2="W"
         :y2="geom.baseY"
-        stroke="#5c6370"
+        :stroke="chartText()"
         stroke-width="0.7"
         stroke-dasharray="3 2"
       />
-      <path :d="geom.area" :fill="geom.rising ? 'rgba(239,65,70,0.12)' : 'rgba(24,160,88,0.12)'" />
+      <path :d="geom.area" :fill="geom.rising ? withAlpha(chartUp(), 0.12) : withAlpha(chartDown(), 0.12)" />
       <path
         :d="geom.path"
         fill="none"
-        :stroke="geom.rising ? '#ef4146' : '#18a058'"
+        :stroke="geom.rising ? chartUp() : chartDown()"
         stroke-width="1.2"
         vector-effect="non-scaling-stroke"
       />

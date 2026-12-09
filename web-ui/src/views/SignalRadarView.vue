@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataWindowBadge from '../components/DataWindowBadge.vue'
 import PageShell from '../components/PageShell.vue'
 // 信号雷达页：一键扫描策略库全部已保存策略（单标的/多标的/多策略组合），
 // 把每种策略展开成"策略×标的"子任务，用最近 N 根 K 线（窗口可选，默认 5）
@@ -376,6 +377,12 @@ function onLoad(r: SignalScanRow) {
 <template>
   <PageShell title="信号雷达" :desc="pageDesc">
     <template #actions>
+      <!-- 数据截止日：扫描结论只对实际取到的这段行情成立（走协议取数，不读本地 vipdoc） -->
+      <DataWindowBadge
+        v-if="result?.data_date"
+        :coverage="result.data_date"
+        source="信号扫描的行情来自通达信协议实时取数（不读本地 vipdoc，与涨停生态的新鲜度口径不同）"
+      />
       <label class="window-picker">
         窗口
         <select v-model="windowBars" :disabled="scanning">
@@ -388,7 +395,7 @@ function onLoad(r: SignalScanRow) {
         :title="hasStrategies ? '' : '策略库为空，请先在回测页保存策略'"
         @click="onScan"
       >
-        {{ scanning ? '扫描中…' : `⚡ 扫描（${scanModeLabel}）` }}
+        {{ scanning ? '扫描中…' : `扫描（${scanModeLabel}）` }}
       </button>
       <button
         v-if="result"
@@ -397,7 +404,7 @@ function onLoad(r: SignalScanRow) {
         title="经推送设置里启用的通道发出买入/卖出信号"
         @click="onPush"
       >
-        {{ pushing ? '推送中…' : '📣 推送信号' }}
+        {{ pushing ? '推送中…' : '推送信号' }}
       </button>
     </template>
 
@@ -481,7 +488,8 @@ function onLoad(r: SignalScanRow) {
         <p class="hint">可切换更大的窗口（如 10 根）或点「一键扫描」重新检查。</p>
       </div>
 
-      <table v-else class="radar-table">
+      <div v-else class="table-wrap">
+        <table class="radar-table">
         <thead>
           <tr>
             <th>策略</th>
@@ -525,13 +533,14 @@ function onLoad(r: SignalScanRow) {
             </td>
           </tr>
         </tbody>
-      </table>
+        </table>
+      </div>
     </template>
 
     <div v-if="!result && !scanning && !error" class="placeholder">
       <p>还没有扫描结果。</p>
       <p class="hint">
-        点右上角「⚡ 一键扫描」，把策略库里保存的单策略与组合策略全部检查一遍，
+        点右上角「一键扫描」，把策略库里保存的单策略与组合策略全部检查一遍，
         列出最近 {{ windowBars }} 根 K 线内出现买卖信号的策略。每天收盘后扫一次即可跟踪。
       </p>
     </div>
@@ -615,7 +624,7 @@ function onLoad(r: SignalScanRow) {
             :disabled="pushingOne"
             @click="onPushOne"
           >
-            {{ pushingOne ? '推送中…' : '📣 推送该条' }}
+            {{ pushingOne ? '推送中…' : '推送该条' }}
           </button>
           <button class="primary sm" @click="detailRow = null">关闭</button>
         </div>
@@ -676,6 +685,8 @@ function onLoad(r: SignalScanRow) {
 }
 .window-picker select {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -715,11 +726,11 @@ function onLoad(r: SignalScanRow) {
   margin-bottom: 12px;
   font-size: 12.5px;
   background: color-mix(in srgb, var(--up) 8%, transparent);
-  color: var(--red, var(--up));
+  color: var(--up);
 }
 .push-msg.ok {
   background: color-mix(in srgb, var(--down) 12%, transparent);
-  color: var(--green, var(--down));
+  color: var(--down);
 }
 .scanning-box {
   display: flex;
@@ -727,6 +738,8 @@ function onLoad(r: SignalScanRow) {
   gap: 10px;
   padding: 18px 16px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--text-muted);
@@ -786,6 +799,8 @@ function onLoad(r: SignalScanRow) {
   flex-direction: column;
   gap: 3px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 10px 14px;
@@ -839,7 +854,7 @@ function onLoad(r: SignalScanRow) {
 .tab-count {
   font-size: 11px;
   padding: 1px 6px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--border);
   color: var(--text-dim);
   font-weight: 400;
@@ -913,7 +928,7 @@ function onLoad(r: SignalScanRow) {
 .kind-badge {
   font-size: 11px;
   padding: 2px 7px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent);
   white-space: nowrap;
@@ -929,7 +944,7 @@ function onLoad(r: SignalScanRow) {
 .signal-tag {
   font-size: 12px;
   padding: 2px 10px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -948,7 +963,7 @@ function onLoad(r: SignalScanRow) {
 .pos-tag {
   font-size: 11px;
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   white-space: nowrap;
 }
 .pos-tag.holding {
@@ -1014,6 +1029,8 @@ function onLoad(r: SignalScanRow) {
 /* 右侧策略管理 */
 .strat-panel {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 12px;
@@ -1134,7 +1151,7 @@ function onLoad(r: SignalScanRow) {
 .modal {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   padding: 18px 20px;
   width: 480px;
   max-width: calc(100vw - 32px);
@@ -1200,5 +1217,23 @@ function onLoad(r: SignalScanRow) {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .stat-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .stat .v {
+    font-size: 18px;
+  }
+  .tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .radar-table {
+    min-width: 820px;
+  }
 }
 </style>

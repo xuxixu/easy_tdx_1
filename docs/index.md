@@ -23,7 +23,9 @@
 ## Web
 
 - [web-api.md](./web-api.md) — REST + WebSocket + SSE 端点与示例、帧规范
+- [futu.md](./futu.md) — 港美股富途桌面端 WebAPI 接入：外部接口配置、Bearer AppKey、字段映射与回退策略
 - [web-ui.md](./web-ui.md) — 行情终端与回测工作台零代码操作手册
+- [web-data-window.md](./web-data-window.md) — 前端「数据窗口」标注约定：窗口冻结时机、输入变更提示、无日期时不编造（新增吃行情页面前先读）
 - [packaging.md](./packaging.md) — Windows EXE 打包（PyInstaller）与分发
 
 ## Python API

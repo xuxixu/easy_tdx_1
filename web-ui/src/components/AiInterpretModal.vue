@@ -138,7 +138,7 @@ function downloadAiPrompt() {
 <template>
   <div class="modal-overlay" @click.self="emit('close')">
     <div class="modal modal-wide">
-      <h3>🤖 AI 解读</h3>
+      <h3>AI 解读</h3>
       <p class="modal-desc">
         已把当前回测报告组装成提示词。
         <template v-if="llmReady">
@@ -173,7 +173,7 @@ function downloadAiPrompt() {
           :disabled="aiRunning || !prompt"
           @click="runAiInterpret"
         >
-          {{ aiRunning ? `解读中… ${aiElapsed}s` : '✨ 直接解读' }}
+          {{ aiRunning ? `解读中… ${aiElapsed}s` : '直接解读' }}
         </button>
       </div>
     </div>
@@ -185,15 +185,20 @@ function downloadAiPrompt() {
   position: fixed;
   inset: 0;
   background: var(--overlay);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
 }
 .modal {
-  background: var(--bg-panel);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--shadow);
   padding: 20px;
   width: 380px;
   max-width: 90vw;

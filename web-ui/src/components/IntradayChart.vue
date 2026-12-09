@@ -6,7 +6,17 @@
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import echarts, { chartAxisColor, DOWN_COLOR, initChart, UP_COLOR, useChartRedraw } from '../echarts-setup'
+import echarts, {
+  chartAccent,
+  chartAxisColor,
+  chartDown,
+  chartText,
+  chartUp,
+  chartWarn,
+  initChart,
+  useChartRedraw,
+} from '../echarts-setup'
+import { withAlpha } from '../theme'
 import { fmt2, fmtVol } from '../format'
 import { pickHourTicks, toHhmm } from '../market'
 import type { MinutePoint } from '../types'
@@ -97,7 +107,7 @@ function buildOption(): echarts.EChartsCoreOption {
   // 量柱颜色：与前一分钟价格比较（红涨绿跌），首柱与基准比
   const volColors = pts.map((p, i) => {
     const prev = i > 0 ? pts[i - 1].price : base
-    return p.price >= prev ? UP_COLOR : DOWN_COLOR
+    return p.price >= prev ? chartUp() : chartDown()
   })
 
   // x 轴刻度：
@@ -156,7 +166,7 @@ function buildOption(): echarts.EChartsCoreOption {
     ? (props.dayMarks ?? [])
         .filter((m) => m.start > 0)
         .map((m) => ({ xAxis: m.start - 0.5, lineStyle: { color: chartAxisColor(), type: 'dashed', width: 1 } }))
-    : [{ yAxis: base, lineStyle: { color: '#5c6370', type: 'dashed', width: 1 } }]
+    : [{ yAxis: base, lineStyle: { color: chartText(), type: 'dashed', width: 1 } }]
 
   return {
     backgroundColor: 'transparent',
@@ -170,7 +180,7 @@ function buildOption(): echarts.EChartsCoreOption {
         const p = pts[i]
         if (!p) return ''
         const pct = pcts[i]
-        const color = pct >= 0 ? UP_COLOR : DOWN_COLOR
+        const color = pct >= 0 ? chartUp() : chartDown()
         const pctText = base > 0 ? `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%` : '-'
         return [
           `${tooltipTime(p.datetime)}`,
@@ -224,8 +234,8 @@ function buildOption(): echarts.EChartsCoreOption {
         axisLabel: {
           show: !multi && base > 0,
           formatter: (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`,
-          color: '#6b7280',
-          fontSize: 9,
+          color: chartText(),
+          fontSize: 10,
         },
         splitLine: { show: false },
       },
@@ -243,7 +253,7 @@ function buildOption(): echarts.EChartsCoreOption {
         yAxisIndex: 0,
         data: prices,
         showSymbol: false,
-        lineStyle: { width: 1.3, color: '#4a9eff' },
+        lineStyle: { width: 1.3, color: chartAccent() },
         areaStyle: {
           color: {
             type: 'linear',
@@ -252,8 +262,8 @@ function buildOption(): echarts.EChartsCoreOption {
             x2: 0,
             y2: 1,
             colorStops: [
-              { offset: 0, color: 'rgba(74,158,255,0.25)' },
-              { offset: 1, color: 'rgba(74,158,255,0.02)' },
+              { offset: 0, color: withAlpha(chartAccent(), 0.25) },
+              { offset: 1, color: withAlpha(chartAccent(), 0.02) },
             ],
           },
         },
@@ -271,7 +281,7 @@ function buildOption(): echarts.EChartsCoreOption {
         yAxisIndex: 0,
         data: avgPrices,
         showSymbol: false,
-        lineStyle: { width: 1, color: '#f0a020' },
+        lineStyle: { width: 1, color: chartWarn() },
       },
       {
         name: '成交量',
@@ -330,5 +340,17 @@ watch(() => [props.points, props.dayMarks, props.preClose], render)
 .intraday-chart {
   width: 100%;
   height: 440px;
+}
+
+@media (max-width: 900px) {
+  .intraday-chart {
+    height: 360px;
+  }
+}
+
+@media (max-width: 640px) {
+  .intraday-chart {
+    height: 300px;
+  }
 }
 </style>

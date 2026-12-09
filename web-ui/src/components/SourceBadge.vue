@@ -19,6 +19,8 @@ const meta = computed(() => {
       return { label: '快照', cls: 'snapshot', title: '腾讯快照（仅最新值）' }
     case 'em':
       return { label: '快照', cls: 'snapshot', title: '东财/新浪免费快照（秒级，无需Key）' }
+    case 'futu':
+      return { label: '富途', cls: 'live', title: '富途桌面端实时行情' }
     default:
       return null
   }
@@ -33,7 +35,7 @@ const meta = computed(() => {
 .src-badge {
   font-size: 10px;
   padding: 1px 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border);
   color: var(--text-dim);
   white-space: nowrap;

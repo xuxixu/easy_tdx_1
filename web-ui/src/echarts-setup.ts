@@ -18,7 +18,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { watch } from 'vue'
 
 import { klineColors } from './klineTheme'
-import { THEMES, currentTheme, withAlpha } from './theme'
+import { THEMES, currentTheme, flattenColor, solidVar } from './theme'
 import type { ThemeDef } from './theme'
 
 echarts.use([
@@ -39,10 +39,15 @@ echarts.use([
   VisualMapComponent,
 ])
 
-// A股惯例：红涨绿跌。这两个色不随主题变——它是市场语义约定而非装饰，
-// 且同一对红绿在四套主题底色上都已校验过对比度。
-export const UP_COLOR = '#ef4146'
-export const DOWN_COLOR = '#18a058'
+// A股惯例：红涨绿跌。涨跌色随主题微调（浅色底需要更深的红绿才够对比度），
+// 但语义固定，不用于装饰或状态提示。图表里一律用下面的函数取当前主题色。
+export const chartUp = () => currentTheme.value.vars['--up']
+export const chartDown = () => currentTheme.value.vars['--down']
+export const chartAccent = () => currentTheme.value.vars['--accent']
+export const chartText = () => currentTheme.value.vars['--text-muted']
+export const chartWarn = () => currentTheme.value.vars['--warn']
+/** 图表面板色：主题里的 --bg-elevated 是半透明的，canvas 上必须合成成实色。 */
+export const chartPanel = () => solidVar('--bg-elevated', currentTheme.value.vars['--desktop'])
 
 /** 主题 id → ECharts 主题注册名。initChart 用它挑主题。 */
 export function echartsThemeName(id = currentTheme.value.id): string {
@@ -78,11 +83,13 @@ function echartsThemeOf(t: ThemeDef) {
       textStyle: { color: v['--text-muted'], fontSize: 11 },
     },
     tooltip: {
-      backgroundColor: withAlpha(v['--bg-elevated'], 0.96),
+      // 毛玻璃主题的 --bg-elevated 自带 alpha，canvas 不会帮我们合成，
+      // 这里按桌面底色摊平成实色（浅色主题则是接近白的不透明底）。
+      backgroundColor: flattenColor(v['--bg-elevated'], v['--desktop']),
       borderColor: v['--border'],
       borderWidth: 1,
       padding: [8, 10],
-      extraCssText: 'box-shadow: 0 8px 24px rgba(0,0,0,.18); border-radius: 6px;',
+      extraCssText: 'box-shadow: 0 10px 28px rgba(0,0,0,.22); border-radius: 10px;',
       textStyle: { color: v['--text'] },
     },
     categoryAxis: {

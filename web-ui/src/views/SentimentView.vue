@@ -4,7 +4,16 @@
 //          + vipdoc 离线回补的逐日涨停/跌停家数（/market/limitup-history，即时可用）。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import echarts, { chartAxisColor, DOWN_COLOR, initChart, UP_COLOR, useChartRedraw } from '../echarts-setup'
+import echarts, {
+  chartAxisColor,
+  chartDown,
+  chartText,
+  chartUp,
+  chartWarn,
+  initChart,
+  useChartRedraw,
+} from '../echarts-setup'
+import { withAlpha } from '../theme'
 import {
   fetchBars,
   fetchBoardFundHistory,
@@ -202,17 +211,17 @@ function renderToday() {
           type: 'line',
           data: samples.map((s) => s.up_count),
           showSymbol: false,
-          lineStyle: { color: UP_COLOR, width: 2 },
-          itemStyle: { color: UP_COLOR },
-          areaStyle: { color: 'rgba(239,65,70,0.08)' },
+          lineStyle: { color: chartUp(), width: 2 },
+          itemStyle: { color: chartUp() },
+          areaStyle: { color: withAlpha(chartUp(), 0.08) },
         },
         {
           name: '下跌家数',
           type: 'line',
           data: samples.map((s) => s.down_count),
           showSymbol: false,
-          lineStyle: { color: DOWN_COLOR, width: 2 },
-          itemStyle: { color: DOWN_COLOR },
+          lineStyle: { color: chartDown(), width: 2 },
+          itemStyle: { color: chartDown() },
         },
         {
           name: '涨停家数',
@@ -220,8 +229,8 @@ function renderToday() {
           yAxisIndex: 1,
           data: samples.map((s) => s.limit_up_count),
           showSymbol: false,
-          lineStyle: { color: '#f5a623', width: 1.5, type: 'dashed' },
-          itemStyle: { color: '#f5a623' },
+          lineStyle: { color: chartWarn(), width: 1.5, type: 'dashed' },
+          itemStyle: { color: chartWarn() },
         },
       ],
     },
@@ -256,14 +265,14 @@ function renderHistory() {
           name: '涨停家数',
           type: 'bar',
           data: lu.map((r) => r.limit_up),
-          itemStyle: { color: UP_COLOR },
+          itemStyle: { color: chartUp() },
           barMaxWidth: 8,
         },
         {
           name: '跌停家数',
           type: 'bar',
           data: lu.map((r) => -r.limit_down),
-          itemStyle: { color: DOWN_COLOR },
+          itemStyle: { color: chartDown() },
           barMaxWidth: 8,
           tooltip: { valueFormatter: (v: number) => String(Math.abs(Number(v))) },
         },
@@ -274,8 +283,8 @@ function renderHistory() {
           data: ratios,
           connectNulls: false,
           showSymbol: false,
-          lineStyle: { color: '#f5a623', width: 2 },
-          itemStyle: { color: '#f5a623' },
+          lineStyle: { color: chartWarn(), width: 2 },
+          itemStyle: { color: chartWarn() },
         },
       ],
     },
@@ -383,17 +392,17 @@ async function loadVolume() {
             type: 'line',
             data: todayCurve,
             showSymbol: false,
-            lineStyle: { color: UP_COLOR, width: 2 },
-            itemStyle: { color: UP_COLOR },
-            areaStyle: { color: 'rgba(239,65,70,0.08)' },
+            lineStyle: { color: chartUp(), width: 2 },
+            itemStyle: { color: chartUp() },
+            areaStyle: { color: withAlpha(chartUp(), 0.08) },
           },
           {
             name: '近 5 日同期均值',
             type: 'line',
             data: baseCurve,
             showSymbol: false,
-            lineStyle: { color: '#8b919e', width: 1.5, type: 'dashed' },
-            itemStyle: { color: '#8b919e' },
+            lineStyle: { color: chartText(), width: 1.5, type: 'dashed' },
+            itemStyle: { color: chartText() },
           },
         ],
       }
@@ -702,7 +711,7 @@ onBeforeUnmount(() => {
 .sentiment-view {
   height: 100%;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -784,7 +793,7 @@ onBeforeUnmount(() => {
 .breadth-bar {
   display: flex;
   height: 10px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
   margin: 4px 0 8px;
 }
@@ -885,6 +894,26 @@ onBeforeUnmount(() => {
 @media (max-width: 1024px) {
   .stat-strip {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .sentiment-view {
+    padding: 12px;
+    gap: 10px;
+  }
+  .view-head {
+    flex-wrap: wrap;
+  }
+  .view-head h2 {
+    font-size: 18px;
+  }
+  .stat-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chart,
+  .chart-lg {
+    height: 220px;
   }
 }
 </style>

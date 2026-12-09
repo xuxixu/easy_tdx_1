@@ -96,6 +96,8 @@ onUnmounted(() => {
   max-width: 560px;
   width: 100%;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 40px 36px 28px;

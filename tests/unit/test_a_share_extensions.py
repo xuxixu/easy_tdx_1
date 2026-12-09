@@ -74,22 +74,26 @@ def test_get_security_list_all_filtering(_mock_conn_cls):
 
     industry_cfg = b"1|600000|T01|||X01\n0|000001|T02|||X02\n2|830000|T03|||X03"
 
-    def mock_execute(cmd):
-        if isinstance(cmd, GetSecurityListCmd):
-            if cmd.market == Market.SH:
-                return [
-                    SecurityInfo(Market.SH, "600000", "SH_A", 100, 2, 10.0),
-                    SecurityInfo(Market.SH, "999999", "INDEX", 100, 2, 3000.0),
-                ]
-            if cmd.market == Market.SZ:
-                return [SecurityInfo(Market.SZ, "000001", "SZ_A", 100, 2, 10.0)]
+    def mock_page(market, start):
+        # 分页取数已改为「每页独立短连接」（_list_page_sync），这里在那一层打桩，
+        # 不触网；start 非 0 的页返回空列表模拟翻到底。
+        if start != 0:
             return []
+        if market == Market.SH:
+            return [
+                SecurityInfo(Market.SH, "600000", "SH_A", 100, 2, 10.0),
+                SecurityInfo(Market.SH, "999999", "INDEX", 100, 2, 3000.0),
+            ]
+        if market == Market.SZ:
+            return [SecurityInfo(Market.SZ, "000001", "SZ_A", 100, 2, 10.0),
+                    SecurityInfo(Market.SZ, "830000", "BJ_A_IN_SZ", 100, 2, 10.0)]
         return []
 
     with (
-        patch.object(TdxClient, "_execute", side_effect=mock_execute),
+        patch("easy_tdx.client._list_page_sync", side_effect=mock_page),
         patch.object(TdxClient, "get_report_file", return_value=industry_cfg),
-        patch.object(TdxClient, "get_security_count", return_value=1),
+        # 计数 ≤ 1000 → 只需第 0 页，不产生额外分页请求
+        patch.object(TdxClient, "get_security_count", return_value=1000),
     ):
         all_stocks = client.get_security_list_all(pages=1)
 

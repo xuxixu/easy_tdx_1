@@ -588,9 +588,9 @@ const aiContext = computed(() => ({
         清除选择
       </button>
       <button class="ghost" :disabled="loading" @click="load">
-        {{ loading ? '刷新中…' : '↻ 刷新' }}
+        {{ loading ? '刷新中…' : '刷新' }}
       </button>
-      <button class="primary sm" @click="openCreate">＋ 新增策略</button>
+      <button class="primary sm" @click="openCreate">新增策略</button>
     </template>
 
     <!-- Tab 切换：放进 toolbar 插槽，内容滚动时保持固定可见 -->
@@ -625,8 +625,8 @@ const aiContext = computed(() => ({
           勾选多个单标的策略还能做「组合回测」。
         </template>
         <template v-else>
-          勾选多个单标的策略 → 点「组合回测」→ 跑出结果后点「💾 保存为组合」，
-          即可在这里看到。下次点「↻ 重跑到今天」即可获取最新策略信号。
+          勾选多个单标的策略 → 点「组合回测」→ 跑出结果后点「保存为组合」，
+          即可在这里看到。下次点「重跑到今天」即可获取最新策略信号。
         </template>
       </p>
     </div>
@@ -652,7 +652,7 @@ const aiContext = computed(() => ({
               @change="toggleSelect(s.id)"
             />
           </label>
-          <span v-else class="multi-icon" title="多策略组合">🗂</span>
+          <span v-else class="multi-icon" title="多策略组合">多</span>
           <span class="kind-badge" :class="s.kind">
             {{ s.kind === 'multi' ? '多策略' : s.kind === 'portfolio' ? '多标的' : '单标的' }}
           </span>
@@ -699,7 +699,7 @@ const aiContext = computed(() => ({
               :disabled="store.multiStrategyRunning"
               @click="onLoadMulti(s)"
             >
-              {{ store.multiStrategyRunning ? '重跑中…' : '↻ 重跑到今天' }}
+              {{ store.multiStrategyRunning ? '重跑中…' : '重跑到今天' }}
             </button>
             <button v-else class="primary sm" @click="onLoad(s)">载入</button>
             <button class="ghost sm" @click="openEdit(s)">修改</button>
@@ -731,7 +731,7 @@ const aiContext = computed(() => ({
         <h3 id="combo-modal-title">保存为策略组合</h3>
         <p class="modal-desc">
           将当前 {{ lastComboItems.length }} 个策略的整体配置（策略+参数+标的+资金配比）存为「组合」，
-          下次点「↻ 重跑到今天」即可用截至今天的行情算出每个策略的当前信号（持仓/空仓）。
+          下次点「重跑到今天」即可用截至今天的行情算出每个策略的当前信号（持仓/空仓）。
         </p>
         <div class="modal-field">
           <label for="combo-name-input">组合名称</label>
@@ -781,7 +781,7 @@ const aiContext = computed(() => ({
             title="按全部槽位日期并集切窗，每窗各策略独立回测后合成组合净值，检验跨时段稳定性"
             @click="onComboWf"
           >
-            {{ store.multiWfRunning ? 'WF 验证中…' : '🔬 WF 样本外验证' }}
+            {{ store.multiWfRunning ? 'WF 验证中…' : 'WF 样本外验证' }}
           </button>
           <button
             class="save-combo-btn"
@@ -789,17 +789,17 @@ const aiContext = computed(() => ({
             title="组合回测+组合WF+跨策略适配性体检+综合评分+等权买入持有基准对比，一份报告"
             @click="onComboEvaluate"
           >
-            {{ store.multiEvaluateRunning ? '评估中…' : '📋 一条龙评估' }}
+            {{ store.multiEvaluateRunning ? '评估中…' : '一条龙评估' }}
           </button>
-          <button class="save-combo-btn" @click="showAiModal = true">🤖 AI 解读</button>
-          <button class="save-combo-btn" @click="openSaveCombo">💾 保存为组合</button>
+          <button class="save-combo-btn" @click="showAiModal = true">AI 解读</button>
+          <button class="save-combo-btn" @click="openSaveCombo">保存为组合</button>
         </span>
         <button
           v-else-if="store.multiStrategyResult && store.multiStrategyRunning"
           class="save-combo-btn"
           disabled
         >
-          💾 保存为组合
+          保存为组合
         </button>
       </h3>
 
@@ -1025,7 +1025,7 @@ const aiContext = computed(() => ({
 .tab-count {
   font-size: 11px;
   padding: 1px 6px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--border);
   color: var(--text-dim);
   font-weight: 400;
@@ -1080,6 +1080,8 @@ const aiContext = computed(() => ({
 }
 .card {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: var(--sp-3) var(--sp-4);
@@ -1116,7 +1118,7 @@ const aiContext = computed(() => ({
 .kind-badge {
   font-size: 11px;
   padding: 2px 7px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent);
   flex-shrink: 0;
@@ -1203,7 +1205,7 @@ const aiContext = computed(() => ({
 .tag {
   font-size: 11px;
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   background: var(--border);
   color: var(--text-muted);
 }
@@ -1253,6 +1255,8 @@ const aiContext = computed(() => ({
 .combo-result {
   margin-top: 24px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 16px 18px;
@@ -1343,7 +1347,7 @@ const aiContext = computed(() => ({
 .status-tag {
   font-size: 11px;
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .status-tag.holding {
   background: color-mix(in srgb, var(--up) 12%, transparent);
@@ -1486,7 +1490,7 @@ const aiContext = computed(() => ({
 .modal {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   padding: 20px 22px;
   width: 420px;
   max-width: calc(100vw - 32px);
@@ -1515,5 +1519,32 @@ const aiContext = computed(() => ({
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  .tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .card {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .tab {
+    font-size: var(--fs-sm);
+    padding: 6px 10px;
+  }
+  .modal {
+    width: calc(100vw - 24px);
+    padding: 16px;
+  }
+  .modal-actions {
+    flex-wrap: wrap;
+  }
 }
 </style>

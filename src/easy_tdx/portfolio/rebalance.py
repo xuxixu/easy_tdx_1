@@ -80,16 +80,21 @@ class RebalanceEngine:
         # 假崩塌（issue #31：159915 在 20210208 缺一天数据 → -92% 假回撤）。
         last_known_price: dict[str, float] = {}
 
+        # 价格查表一次建好：原实现每个交易日对每个标的做一次
+        # ``df[df["datetime"] == dt]`` 全表过滤，复杂度是
+        # O(交易日 × 标的 × 行数)，稍大的组合会卡住整个回测。
+        price_lookup: dict[str, dict[pd.Timestamp, float]] = {}
+        for code, df in data.items():
+            if "datetime" not in df.columns:
+                continue
+            unique = df.drop_duplicates("datetime", keep="first")
+            price_lookup[code] = dict(zip(unique["datetime"], unique["close"].astype(float)))
+
         for dt in all_dates:
             date_int = int(dt.strftime("%Y%m%d"))
             is_rebalance = date_int in rebalance_set
 
-            prices: dict[str, float] = {}
-            for code, df in data.items():
-                if "datetime" in df.columns:
-                    row = df[df["datetime"] == dt]
-                    if not row.empty:
-                        prices[code] = float(row["close"].iloc[0])
+            prices = {code: lookup[dt] for code, lookup in price_lookup.items() if dt in lookup}
 
             # forward-fill：当日无数据的标的沿用最近已知价（仅对已持仓标的有影响）
             for code in holdings:

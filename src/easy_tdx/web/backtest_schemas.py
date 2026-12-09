@@ -547,6 +547,8 @@ class SignalScanResult(BaseModel):
     sell_count: int = 0  # 窗口内有卖出信号的行数
     error_count: int = 0
     elapsed: float = 0.0
+    #: 数据截止日（各行实际取到的最新 bar 日期，YYYY-MM-DD）。取不到为 None。
+    data_date: str | None = None
 
 
 # ── 结果序列化 ─────────────────────────────────────────────────────────────────

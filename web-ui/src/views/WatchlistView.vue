@@ -114,7 +114,12 @@ async function restFallback() {
   if (missing.length === 0) return
   for (let i = 0; i < missing.length; i += QUOTE_BATCH) {
     try {
-      await fetchQuotes(missing.slice(i, i + QUOTE_BATCH).map((it) => ({ market: it.market, code: it.code })))
+      // 注：拿到结果必须回灌 quoteStore —— 只 fetch 不 seed 的话，休市/SSE 间隔期
+      // 页面「现价/涨跌幅」会一直显示 “—”，直到 SSE 下一轮推送（最长 60s）。
+      const seeded = await fetchQuotes(
+        missing.slice(i, i + QUOTE_BATCH).map((it) => ({ market: it.market, code: it.code })),
+      )
+      quoteStore.seedQuotes(seeded)
     } catch {
       // SSE 会补上，静默（单批失败不阻断后续批次）
     }
@@ -430,6 +435,8 @@ const addPlaceholder = computed(() =>
   flex: 1;
   overflow: auto;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   display: flex;
@@ -500,6 +507,21 @@ const addPlaceholder = computed(() =>
     flex: 1;
     width: auto;
     min-width: 120px;
+  }
+  .qtable {
+    min-width: 900px;
+  }
+}
+
+@media (max-width: 640px) {
+  .add-row {
+    gap: 6px;
+  }
+  .add-row .primary {
+    flex-basis: 100%;
+  }
+  .wl-empty {
+    padding: 32px 16px;
   }
 }
 </style>

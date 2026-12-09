@@ -291,7 +291,7 @@ onBeforeUnmount(() => {
 }
 .it-proxy {
   padding: 1px 5px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--rd-cyan-dim);
   font-family: var(--font-mono);
   font-size: 9px;
@@ -334,7 +334,7 @@ onBeforeUnmount(() => {
 .it-history {
   padding: 3px 6px;
   margin-bottom: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--warn-soft);
   color: var(--warn);
   font-size: 9.5px;

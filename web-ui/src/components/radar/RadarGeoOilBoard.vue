@@ -106,7 +106,7 @@ defineProps<{ d: GeoOilBlock }>()
 }
 .oil-name {
   font-size: 9px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .oil-price {
@@ -162,7 +162,7 @@ defineProps<{ d: GeoOilBlock }>()
   margin-bottom: 8px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 .rd-risk {

@@ -45,7 +45,7 @@ defineProps<{
 }
 .na-badge {
   padding: 1px 6px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--rd-amber-dim);
   font-family: var(--font-mono);
   font-size: 9.5px;

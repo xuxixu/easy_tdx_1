@@ -6,10 +6,10 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import echarts, {
   chartAxisColor,
+  chartDown,
   chartKlineColors,
-  DOWN_COLOR,
+  chartUp,
   initChart,
-  UP_COLOR,
   useChartRedraw,
 } from '../echarts-setup'
 import { fmt2, fmtAmount, fmtVol } from '../format'
@@ -49,7 +49,7 @@ function buildOption(): echarts.EChartsCoreOption {
   const ohlc = props.bars.map((b) => [b.open, b.close, b.low, b.high])
   const vols = props.bars.map((b) => ({
     value: b.vol,
-    itemStyle: { color: b.close >= b.open ? UP_COLOR : DOWN_COLOR },
+    itemStyle: { color: b.close >= b.open ? chartUp() : chartDown() },
   }))
   const colors = chartKlineColors()
   const start = Math.max(0, 100 - (120 / props.bars.length) * 100)
@@ -79,7 +79,7 @@ function buildOption(): echarts.EChartsCoreOption {
     markPoints.push({
       name: t.direction,
       coord: [idx, t.price],
-      itemStyle: { color: isBuy ? UP_COLOR : DOWN_COLOR },
+      itemStyle: { color: isBuy ? chartUp() : chartDown() },
       symbol: isBuy ? 'triangle' : 'pin',
       symbolSize: 14,
     })
@@ -101,7 +101,7 @@ function buildOption(): echarts.EChartsCoreOption {
         const headDate = intraday ? key.slice(0, 16).replace('T', ' ') : key.slice(0, 10)
         const prevClose = i > 0 ? props.bars[i - 1].close : b.open
         const pct = prevClose > 0 ? (b.close / prevClose - 1) * 100 : null
-        const color = b.close >= b.open ? UP_COLOR : DOWN_COLOR
+        const color = b.close >= b.open ? chartUp() : chartDown()
         const pctText = pct === null ? '-' : `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`
         return [
           `<b>${headDate}</b>`,
@@ -163,10 +163,10 @@ function buildOption(): echarts.EChartsCoreOption {
         yAxisIndex: 0,
         data: ohlc,
         itemStyle: {
-          color: UP_COLOR,
-          color0: DOWN_COLOR,
-          borderColor: UP_COLOR,
-          borderColor0: DOWN_COLOR,
+          color: 'transparent',
+          color0: chartDown(),
+          borderColor: chartUp(),
+          borderColor0: chartDown(),
         },
         markPoint: {
           data: markPoints,
@@ -217,5 +217,17 @@ watch(() => [props.bars, props.trades], render)
 .kline-chart {
   width: 100%;
   height: 420px;
+}
+
+@media (max-width: 900px) {
+  .kline-chart {
+    height: 360px;
+  }
+}
+
+@media (max-width: 640px) {
+  .kline-chart {
+    height: 300px;
+  }
 }
 </style>

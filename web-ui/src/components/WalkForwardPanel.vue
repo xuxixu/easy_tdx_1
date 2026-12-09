@@ -4,7 +4,7 @@
 
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import echarts, { DOWN_COLOR, UP_COLOR, chartAxisColor, initChart, useChartRedraw } from '../echarts-setup'
+import echarts, { chartAxisColor, chartDown, chartUp, initChart, useChartRedraw } from '../echarts-setup'
 import { wfGlossary } from '../data/glossary'
 import type { WalkForwardResult } from '../types'
 import GlossaryList from './GlossaryList.vue'
@@ -52,7 +52,7 @@ function buildOption(): echarts.EChartsCoreOption {
         type: 'bar',
         data: values.map((v) => ({
           value: v,
-          itemStyle: { color: v >= 0 ? UP_COLOR : DOWN_COLOR }, // 红涨绿跌
+          itemStyle: { color: v >= 0 ? chartUp() : chartDown() }, // 红涨绿跌
         })),
         barMaxWidth: 36,
         label: {
@@ -168,7 +168,7 @@ watch(
   color: var(--up);
 }
 .stat-value.neg {
-  color: var(--good);
+  color: var(--down);
 }
 .wf-hint {
   font-size: 11px;

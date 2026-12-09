@@ -58,7 +58,7 @@ defineProps<{
 .rd-sec-en {
   font-family: var(--font-mono);
   font-size: 10px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.01em;
   color: var(--text-dim);
 }
 /* 说明靠右并允许换行到下一行，宽屏时与标题同行、窄屏时独占一行 */

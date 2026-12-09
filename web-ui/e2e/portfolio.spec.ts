@@ -57,7 +57,7 @@ test('勾选附加分析后出现组合 WF 面板、一条龙评估与 AI 组合
   await expect(page.locator('.eval-header').getByText('对比买入持有')).toBeVisible()
 
   // AI 解读弹窗：组合版 Prompt 打包（组合配置 + 各标的表现 + WF + 一条龙）
-  await page.getByRole('button', { name: '🤖 AI 解读' }).click()
+  await page.getByRole('button', { name: 'AI 解读' }).click()
   const area = page.locator('.ai-prompt-area')
   await expect(area).toBeVisible()
   await expect(area).toHaveValue(/组合回测报告（同一个策略分别跑在一篮子标的上/)

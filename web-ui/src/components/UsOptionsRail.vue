@@ -82,6 +82,8 @@ const summary = computed(() => {
   gap: var(--sp-2);
   padding: var(--sp-3);
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
@@ -162,7 +164,7 @@ const summary = computed(() => {
   height: 4px;
   margin: var(--sp-1) 0 3px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--down);
   opacity: 0.85;
 }

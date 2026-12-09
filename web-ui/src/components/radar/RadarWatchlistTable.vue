@@ -233,7 +233,7 @@ function onSort(k: SortKey) {
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-mono);
@@ -261,7 +261,7 @@ function onSort(k: SortKey) {
 }
 .grid-tbl .rd-table th {
   font-size: 9.5px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.01em;
 }
 .grid-tbl .rd-table td {
   padding: 5px 10px;

@@ -113,7 +113,7 @@ const recentFlips = computed(() => props.flips.slice(0, 12))
   gap: 6px;
   padding: 2.5px 4px;
   font-size: 12px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
 }
 .rank-row.clickable {
   cursor: pointer;

@@ -87,7 +87,7 @@ function volCls(v: number | null | undefined): string {
 }
 .cons .rd-table th {
   font-size: 9px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.01em;
 }
 .cons .rd-table td {
   padding: 5px 8px;

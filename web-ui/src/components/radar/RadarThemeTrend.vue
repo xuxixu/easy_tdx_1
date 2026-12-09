@@ -165,7 +165,7 @@ function consOf(r: TrendRow): ConsRow[] {
 }
 .tt .rd-table th {
   font-size: 9.5px;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.01em;
 }
 .tt-row > td {
   padding: 7px 10px;
@@ -226,7 +226,7 @@ function consOf(r: TrendRow): ConsRow[] {
 .chip {
   margin-right: 5px;
   padding: 1px 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   background: var(--rd-up-dim);
   font-size: 10px;
   color: var(--up);

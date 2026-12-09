@@ -4,7 +4,15 @@
 // 单击任意股票打开 StockDialog。120s 轮询 + 手动刷新。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
-import { fetchLimitUpEcology, fetchSymbolName, fetchVipdocSetting, formatError, saveVipdocSetting } from '../api'
+import {
+  fetchLimitUpEcology,
+  fetchSymbolName,
+  fetchVipdocRefreshStatus,
+  fetchVipdocSetting,
+  formatError,
+  saveVipdocSetting,
+} from '../api'
+import type { VipdocRefreshStatus } from '../api'
 import LoadingState from '../components/LoadingState.vue'
 import StockDialog from '../components/StockDialog.vue'
 import type { LimitUpEntry } from '../types'
@@ -19,6 +27,38 @@ const vipdocResolved = ref<string | null>(null)
 const vipdocInput = ref('')
 const vipdocBusy = ref(false)
 const vipdocMsg = ref('')
+const freshState = ref<VipdocRefreshStatus | null>(null)
+
+/** YYYYMMDD 整数 → 人类可读日期（取不到时给占位而不是 0）。 */
+function fmtDate(v: number | null | undefined): string {
+  if (!v) return '—'
+  const s = String(v)
+  return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
+}
+
+const freshTitle = computed(() => {
+  const s = freshState.value
+  if (!s) return ''
+  const st = s.state
+  const lines = [
+    `数据目录：${s.vipdoc || '未设置'}`,
+    `应达到：${fmtDate(s.expected_date)} · 实际最新：${fmtDate(s.sample_latest_date)}`,
+  ]
+  if (st) {
+    lines.push(`定时刷新：${st.enabled ? '已启用' : '未启用'}（共 ${st.runs} 轮）`)
+    lines.push(`最近一轮：补 ${st.last_refreshed} 只 / 已最新 ${st.last_up_to_date} 只 / 失败 ${st.last_failed} 只`)
+    if (st.last_error) lines.push(`上次错误：${st.last_error}`)
+  }
+  return lines.join('\n')
+})
+
+async function loadFreshState() {
+  try {
+    freshState.value = await fetchVipdocRefreshStatus()
+  } catch {
+    // 状态读取失败不影响主流程（榜单照常展示）
+  }
+}
 
 async function loadVipdocSetting() {
   try {
@@ -39,7 +79,7 @@ async function saveVipdoc() {
     vipdocStored.value = r.stored || null
     vipdocResolved.value = r.resolved
     vipdocMsg.value = '已保存，正在按新路径重新扫描…'
-    await load()
+    await Promise.all([load(), loadFreshState()])
     vipdocMsg.value = '已保存'
   } catch (e) {
     vipdocMsg.value = formatError(e)
@@ -147,6 +187,7 @@ function tick() {
 
 onMounted(() => {
   loadVipdocSetting()
+  loadFreshState()
   load()
   timer = window.setInterval(tick, 120_000)
 })
@@ -187,6 +228,21 @@ function pctClass(pct: number): string {
       <button :disabled="vipdocBusy || !vipdocStored" title="清除已存路径，恢复自动检测" @click="vipdocInput = ''; saveVipdoc()">自动检测</button>
       <span v-if="vipdocMsg" class="dim">{{ vipdocMsg }}</span>
       <span v-else-if="vipdocResolved && !vipdocStored" class="dim">当前自动检测：{{ vipdocResolved }}</span>
+
+      <!-- 数据新鲜度：收盘后自动增量刷新的结果。新鲜度是离线功能的前提，
+           藏在上游接口里等于没人看得见，所以直接标在这一行。 -->
+      <span
+        v-if="freshState"
+        class="fresh"
+        :class="freshState.fresh ? 'ok' : 'stale'"
+        :title="freshTitle"
+      >
+        <i class="fresh-dot" />
+        {{ freshState.fresh ? `数据最新 ${fmtDate(freshState.sample_latest_date)}` : `落后：有 ${fmtDate(freshState.sample_latest_date)}，应为 ${fmtDate(freshState.expected_date)}` }}
+      </span>
+      <span v-if="freshState?.state?.last_run_at" class="dim fresh-meta">
+        上次自动补 {{ freshState.state.last_refreshed }} 只 · {{ freshState.state.last_seconds.toFixed(1) }}s
+      </span>
     </div>
 
     <div v-if="error" class="err card">
@@ -301,6 +357,38 @@ function pctClass(pct: number): string {
 </template>
 
 <style scoped>
+/* 数据新鲜度徽标：绿=已追平当日，橙=落后。颜色只表达状态，不装饰。 */
+.fresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.fresh.ok {
+  color: var(--down);
+  border-color: color-mix(in srgb, var(--down) 34%, transparent);
+  background: color-mix(in srgb, var(--down) 10%, transparent);
+}
+.fresh.stale {
+  color: var(--warn);
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+.fresh-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.fresh-meta {
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .vipdoc-bar {
   display: flex;
   align-items: center;
@@ -318,7 +406,7 @@ function pctClass(pct: number): string {
 .limitup-view {
   height: 100%;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--page-pad);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -346,7 +434,7 @@ function pctClass(pct: number): string {
   font-size: 11px;
   color: var(--warn);
   border: 1px solid var(--warn);
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   padding: 0 6px;
 }
 .tb-spacer {
@@ -486,6 +574,25 @@ function pctClass(pct: number): string {
   .stat-strip,
   .two-col {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .limitup-view {
+    padding: 12px;
+    gap: 10px;
+  }
+  .view-head {
+    flex-wrap: wrap;
+  }
+  .view-head h2 {
+    font-size: 18px;
+  }
+  .stat-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .chip-s {
+    max-width: 100%;
   }
 }
 </style>

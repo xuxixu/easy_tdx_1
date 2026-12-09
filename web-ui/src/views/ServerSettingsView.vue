@@ -4,8 +4,18 @@ import PageShell from '../components/PageShell.vue'
 // 服务器设置页面：列出通达信行情服务器、测速、点选切换。
 // 解决"有些 IP 能连通有些不能"的问题——不同地区/运营商对各服务器连通性不同。
 import { onMounted, ref } from 'vue'
-import { addServerHost, fetchServerHosts, removeServerHost, testServerHosts, switchServerHost, formatError } from '../api'
-import type { ServerHostInfo } from '../types'
+import {
+  addServerHost,
+  fetchFutuStatus,
+  fetchServerHosts,
+  formatError,
+  removeServerHost,
+  saveFutuConfig,
+  testFutu,
+  testServerHosts,
+  switchServerHost,
+} from '../api'
+import type { FutuStatus, ServerHostInfo } from '../types'
 
 const hosts = ref<ServerHostInfo[]>([])
 const currentHost = ref('')
@@ -18,7 +28,70 @@ const newHost = ref('')
 const adding = ref(false)
 const removingHost = ref<string | null>(null)
 
-onMounted(loadHosts)
+// 富途桌面端 WebAPI：港美股首选数据源，配置保存在 settings.db，保存即热更新。
+const futu = ref<FutuStatus | null>(null)
+const futuAppKey = ref('')
+const futuBaseUrl = ref('')
+const futuEnabled = ref(true)
+const futuSaving = ref(false)
+const futuTesting = ref(false)
+const futuMessage = ref('')
+const futuError = ref('')
+
+onMounted(() => {
+  loadHosts()
+  loadFutu()
+})
+
+async function loadFutu() {
+  try {
+    const status = await fetchFutuStatus()
+    futu.value = status
+    futuBaseUrl.value = status.base_url
+    futuEnabled.value = status.enabled
+  } catch (e) {
+    futuError.value = formatError(e)
+  }
+}
+
+async function saveFutu() {
+  if (futuSaving.value) return
+  futuSaving.value = true
+  futuError.value = ''
+  futuMessage.value = ''
+  try {
+    futu.value = await saveFutuConfig({
+      app_key: futuAppKey.value.trim() || undefined,
+      base_url: futuBaseUrl.value.trim() || undefined,
+      enabled: futuEnabled.value,
+    })
+    futuAppKey.value = ''
+    futuMessage.value = futu.value.active ? '已保存并接入富途' : '已保存；当前未启用或地址为空'
+  } catch (e) {
+    futuError.value = formatError(e)
+  } finally {
+    futuSaving.value = false
+  }
+}
+
+async function runFutuTest() {
+  if (futuTesting.value) return
+  futuTesting.value = true
+  futuError.value = ''
+  futuMessage.value = ''
+  try {
+    const result = await testFutu()
+    if (result.ok) {
+      futuMessage.value = `连接正常（${result.elapsed_ms ?? 0} ms）`
+    } else {
+      futuError.value = result.message
+    }
+  } catch (e) {
+    futuError.value = formatError(e)
+  } finally {
+    futuTesting.value = false
+  }
+}
 
 async function loadHosts() {
   loading.value = true
@@ -122,9 +195,9 @@ async function removeHost(host: string) {
 
 function latencyColor(ms: number | null): string {
   if (ms === null) return 'var(--text-dim)'
-  if (ms < 100) return 'var(--green, #4caf50)'
+  if (ms < 100) return 'var(--down)'
   if (ms < 300) return 'var(--accent)'
-  return 'var(--red, #f44336)'
+  return 'var(--up)'
 }
 
 function latencyText(ms: number | null): string {
@@ -134,7 +207,7 @@ function latencyText(ms: number | null): string {
 </script>
 
 <template>
-  <PageShell title="服务器设置" desc="添加 / 测速 / 切换通达信行情服务器，当前连接与节点列表一览">
+  <PageShell title="服务器设置" desc="通达信服务器测速切换，以及港美股富途桌面端 WebAPI 接入配置">
     <div class="layout">
     <aside class="config-panel">
       <div class="current-host">
@@ -142,7 +215,7 @@ function latencyText(ms: number | null): string {
         <span class="host-value">{{ currentHost || '未连接' }}</span>
       </div>
       <button class="btn-test" :disabled="testing || loading" @click="testAll">
-        {{ testing ? '测速中...' : '🔄 测试全部服务器' }}
+        {{ testing ? '测速中...' : '测试全部服务器' }}
       </button>
       <div class="add-box">
         <input
@@ -164,6 +237,61 @@ function latencyText(ms: number | null): string {
     </aside>
 
     <main class="report-panel">
+      <section class="futu-card">
+        <div class="futu-head">
+          <div>
+            <h2>富途桌面端（港美股）</h2>
+            <p class="hint">
+              港美股首选数据源，异常或空表自动回落 TDX 扩展栈。先在本机富途桌面端
+              「设置 → 外部接口」开启 HTTP（默认 127.0.0.1:22222），AppKey 与桌面端一致。
+            </p>
+          </div>
+          <span
+            class="futu-badge"
+            :class="futu?.active ? 'is-ok' : futu?.configured ? 'is-warn' : ''"
+          >
+            {{ futu?.active ? '已接入' : futu?.configured ? '已配置未启用' : '未配置' }}
+          </span>
+        </div>
+        <div class="futu-grid">
+          <label class="futu-field">
+            <span>AppKey</span>
+            <input
+              v-model="futuAppKey"
+              class="add-input"
+              :placeholder="futu?.app_key_masked ? `已配置 ${futu.app_key_masked}，重填可覆盖` : '留空表示桌面端未启用 AppKey 校验'"
+            />
+          </label>
+          <label class="futu-field">
+            <span>HTTP 地址</span>
+            <input v-model="futuBaseUrl" class="add-input" placeholder="http://127.0.0.1:22222" />
+          </label>
+          <label class="futu-check">
+            <input v-model="futuEnabled" type="checkbox" />
+            启用富途链路
+          </label>
+        </div>
+        <div class="futu-actions">
+          <button
+            class="btn-test"
+            :disabled="futuSaving || !futuBaseUrl.trim()"
+            @click="saveFutu"
+          >
+            {{ futuSaving ? '保存中...' : '保存并热更新' }}
+          </button>
+          <button
+            class="btn-switch"
+            :disabled="!futu?.active || futuTesting"
+            @click="runFutuTest"
+          >
+            {{ futuTesting ? '自检中...' : '连接自检' }}
+          </button>
+          <span v-if="futuMessage" class="futu-message">{{ futuMessage }}</span>
+        </div>
+        <div v-if="futuError" class="error-banner">⚠ {{ futuError }}</div>
+        <div v-if="futu?.error" class="error-banner">⚠ {{ futu.error }}</div>
+      </section>
+
       <table class="host-table">
         <thead>
           <tr>
@@ -235,8 +363,10 @@ function latencyText(ms: number | null): string {
 .config-panel {
   width: 280px;
   flex-shrink: 0;
-  padding: 20px;
+  padding: 22px 18px;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   border-right: 1px solid var(--border);
   overflow-y: auto;
 }
@@ -285,7 +415,7 @@ function latencyText(ms: number | null): string {
 .message {
   margin-top: 12px;
   padding: 8px 12px;
-  background: var(--accent-bg, color-mix(in srgb, var(--accent) 10%, transparent));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   border-radius: var(--radius);
   font-size: 13px;
   color: var(--accent);
@@ -296,12 +426,91 @@ function latencyText(ms: number | null): string {
   background: color-mix(in srgb, var(--up) 10%, transparent);
   border-radius: var(--radius);
   font-size: 13px;
-  color: var(--red, var(--up));
+  color: var(--up);
 }
 .report-panel {
   flex: 1;
   overflow: auto;
-  padding: 20px;
+  padding: 22px 18px;
+}
+.futu-card {
+  margin-bottom: 24px;
+  padding: 16px;
+  background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.futu-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.futu-head h2 {
+  font-size: 15px;
+  margin: 0 0 4px;
+}
+.futu-head .hint {
+  margin: 0;
+}
+.futu-badge {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border-radius: var(--radius);
+  font-size: 11px;
+  color: var(--text-dim);
+  background: var(--bg);
+}
+.futu-badge.is-ok {
+  color: var(--down);
+  background: color-mix(in srgb, var(--down) 15%, transparent);
+}
+.futu-badge.is-warn {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.futu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px 16px;
+}
+.futu-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.futu-field .add-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.futu-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  align-self: end;
+  padding-bottom: 8px;
+}
+.futu-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.futu-actions .btn-test {
+  width: auto;
+  margin-bottom: 0;
+  padding: 8px 16px;
+}
+.futu-message {
+  font-size: 13px;
+  color: var(--down);
 }
 .host-table {
   width: 100%;
@@ -317,13 +526,15 @@ function latencyText(ms: number | null): string {
   position: sticky;
   top: 0;
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
 }
 .host-table td {
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
 }
 .host-table tr.is-current {
-  background: var(--accent-bg, color-mix(in srgb, var(--accent) 5%, transparent));
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 .host-table tr.is-unreachable {
   opacity: 0.5;
@@ -339,7 +550,7 @@ function latencyText(ms: number | null): string {
 .badge {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   font-size: 11px;
 }
 .badge-current {
@@ -348,15 +559,17 @@ function latencyText(ms: number | null): string {
 }
 .badge-ok {
   background: color-mix(in srgb, var(--down) 15%, transparent);
-  color: var(--green, var(--down));
+  color: var(--down);
 }
 .badge-unknown {
   background: var(--bg-panel);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
   color: var(--text-dim);
 }
 .badge-bad {
   background: color-mix(in srgb, var(--up) 10%, transparent);
-  color: var(--red, var(--up));
+  color: var(--up);
 }
 .btn-switch {
   padding: 4px 16px;
@@ -386,8 +599,8 @@ function latencyText(ms: number | null): string {
   font-size: 12px;
 }
 .btn-del:hover:not(:disabled) {
-  border-color: var(--red, var(--up));
-  color: var(--red, var(--up));
+  border-color: var(--up);
+  color: var(--up);
 }
 .add-box {
   display: flex;
@@ -427,7 +640,7 @@ function latencyText(ms: number | null): string {
   cursor: not-allowed;
 }
 .current-mark {
-  color: var(--green, var(--down));
+  color: var(--down);
   font-size: 16px;
 }
 .empty {
@@ -458,6 +671,16 @@ function latencyText(ms: number | null): string {
   .host-table th,
   .host-table td {
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .config-panel,
+  .report-panel {
+    padding: 12px;
+  }
+  .host-table {
+    min-width: 520px;
   }
 }
 </style>
